@@ -130,7 +130,7 @@ jobs:
     container: debian:12
     env: { DEBIAN_FRONTEND: noninteractive }
     steps:
-      - run: apt-get update -q && apt-get install -yq --no-install-recommends ca-certificates git curl xz-utils unzip procps clang cmake ninja-build pkg-config libgtk-3-dev
+      - run: apt-get update -q && apt-get install -yq --no-install-recommends ca-certificates git curl xz-utils unzip procps clang cmake ninja-build pkg-config libgtk-3-dev libgles2
       - uses: actions/checkout@v4
       - name: Baixar o Flutter
         run: |
@@ -145,6 +145,7 @@ jobs:
           v=$(sed -n 's/^version: \([0-9.]*\).*/\1/p' pubspec.yaml)
           cp -r build/linux/x64/release/bundle AddesLauncher
           mv AddesLauncher/addes_launcher AddesLauncher/AddesLauncher
+          mkdir AddesLauncher/lib/reserva && cp -L /usr/lib/x86_64-linux-gnu/libGLESv2.so.2 AddesLauncher/lib/reserva/
           mkdir saida && tar -czf "saida/AddesLauncher-Linux-$v.tar.gz" AddesLauncher
       - uses: actions/upload-artifact@v4
         with: { name: linux, path: saida }
