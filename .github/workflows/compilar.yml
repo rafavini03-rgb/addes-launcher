@@ -53,6 +53,20 @@ jobs:
           [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
           $i.Save("$PWD\tela.png")
           $p | Stop-Process
+      - name: Conferir se ele troca a si mesmo
+        shell: pwsh
+        run: |
+          $r = "$env:LOCALAPPDATA\AddesLauncher"
+          Copy-Item AddesLauncher "$r\launcher.novo\AddesLauncher" -Recurse
+          Set-Content "$r\launcher.novo\AddesLauncher\marca.txt" ok
+          Set-Content "$r\launcher.pronto.json" '{"versao":"99.0","executavel":"AddesLauncher/AddesLauncher.exe"}'
+          Start-Process "$r\launcher\AddesLauncher\AddesLauncher.exe"
+          Start-Sleep 30
+          Get-Content "$r\troca.log"
+          if (-not (Test-Path "$r\launcher\AddesLauncher\marca.txt")) { throw "A pasta não foi trocada" }
+          $p = Get-Process AddesLauncher -ErrorAction SilentlyContinue
+          if (-not $p) { throw "Não reabriu depois da troca" }
+          $p | Stop-Process
       - uses: actions/upload-artifact@v4
         with: { name: tela, path: tela.png }
       - name: Empacotar

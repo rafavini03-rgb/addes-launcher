@@ -12,7 +12,7 @@ import 'apoio.dart';
 void main() {
   final tmp = Directory.systemTemp;
   testWidgets('mostra os apps no celular e no computador', (t) async {
-    for (final tamanho in [const Size(360, 720), const Size(1280, 720)]) {
+    for (final tamanho in [const Size(360, 1400), const Size(1280, 720)]) {
       t.view.physicalSize = tamanho;
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);

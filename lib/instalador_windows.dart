@@ -231,8 +231,9 @@ if ($ok -and (Test-Path -LiteralPath $velha)) { Remove-Item -LiteralPath $velha 
   /// Chama quem troca a pasta e reabre. Depois disso o launcher precisa fechar.
   Future<void> trocarLauncher({int? esperarPid}) async {
     final exe = (await _ler(_launcherPronto))!['executavel'] as String;
+    // Sem "detached": nesse modo o PowerShell não tem console e nem começa.
+    // O processo comum continua vivo depois que o launcher fecha.
     await Process.start(_powershellExe, _ps(_troca),
-        mode: ProcessStartMode.detached,
         workingDirectory: raiz.path,
         environment: {
           'MA_PID': '${esperarPid ?? pid}',
