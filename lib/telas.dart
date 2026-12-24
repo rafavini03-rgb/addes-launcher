@@ -97,7 +97,7 @@ class _InicioState extends State<Inicio> with WidgetsBindingObserver {
                           Faixa(texto: 'A versão ${loja.launcherPronto} do Addes Launcher está pronta.', botao: 'Reabrir', acao: _reabrir)
                         else if (eu != null && loja.situacao(eu) == Situacao.atualizar)
                           Faixa(texto: loja.erros[eu.id] ?? 'Há uma versão nova do Addes Launcher.', botao: 'Atualizar', acao: () => loja.pedir(eu)),
-                        if (apps.isEmpty && !loja.carregando)
+                        if (apps.isEmpty && !loja.carregando && loja.aviso == null)
                           const Padding(
                               padding: EdgeInsets.symmetric(vertical: 48),
                               child: Text('Nenhum app publicado ainda.', textAlign: TextAlign.center, style: TextStyle(color: apagado))),
