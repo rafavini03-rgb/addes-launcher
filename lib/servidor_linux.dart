@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'baixar.dart';
@@ -70,14 +71,14 @@ class ServidorLinux {
       if (await dispensaPessoa()) {
         final p = await Process.start('$pasta/instalar.sh', const [], workingDirectory: pasta);
         await p.stdin.close(); // sem ninguém para responder, ele para em vez de esperar
-        final saida = <String>[];
-        void anotar(List<int> b) => saida.add(String.fromCharCodes(b));
-        p.stdout.listen(anotar);
-        p.stderr.listen(anotar);
+        // Os dois textos precisam chegar inteiros antes de procurar o erro.
+        const ler = Utf8Decoder(allowMalformed: true);
+        final textos = Future.wait([p.stdout.transform(ler).join(), p.stderr.transform(ler).join()]);
         // Nunca interromper no meio: só desistir de esperar.
         final codigo = await p.exitCode.timeout(const Duration(minutes: 15), onTimeout: () => -1);
         if (codigo != 0) {
-          final erro = RegExp(r'^Erro: (.+)$', multiLine: true).firstMatch(saida.join())?.group(1);
+          final saida = await textos.timeout(const Duration(seconds: 5), onTimeout: () => const ['', '']);
+          final erro = RegExp(r'^Erro: (.+)$', multiLine: true).firstMatch(saida.join('\n'))?.group(1);
           throw Aviso('O servidor não foi atualizado.${erro == null ? '' : ' $erro'}');
         }
         return;
