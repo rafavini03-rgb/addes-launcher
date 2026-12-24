@@ -137,7 +137,7 @@ jobs:
         run: |
           v="$(sed -n 's/^version: \([0-9.]*\).*/\1/p' pubspec.yaml)"
           t="addes-launcher-$v"
-          rm -f saida/TESTE-*
+          rm -f saida/TESTE-* saida/tela.png
           gh release view "$t" >/dev/null 2>&1 || gh release create "$t" --target "$GITHUB_SHA" --title "Addes Launcher $v" \
             --notes "Windows: extraia o zip e abra AddesLauncher.exe uma vez. Android: instale o APK."
           # Uma versão publicada não muda mais; para trocar, suba o número no pubspec.
