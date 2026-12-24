@@ -1,0 +1,28 @@
+name: addes_launcher
+description: "Instala e atualiza meus apps no Windows e no Android."
+publish_to: 'none'
+
+# Ao mudar a versão, mude também versaoDoLauncher em lib/config.dart
+# (o teste avisa se esquecer). O número depois do + precisa sempre subir.
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.14.0
+  crypto: ^3.0.8
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: Bebas
+      fonts:
+        - asset: assets/BebasNeue-Regular.ttf

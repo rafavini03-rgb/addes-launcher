@@ -1,0 +1,247 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:addes_launcher/baixar.dart';
+import 'package:addes_launcher/catalogo.dart';
+import 'package:addes_launcher/config.dart';
+import 'package:addes_launcher/instalador.dart';
+import 'package:addes_launcher/instalador_windows.dart';
+import 'package:addes_launcher/loja.dart';
+import 'package:addes_launcher/telas.dart';
+
+class Falso extends Instalador {
+  final Directory pasta;
+  final Map<String, String> tem = {};
+  Falso(this.pasta);
+  @override
+  Directory get dados => pasta;
+  @override
+  bool get windows => true;
+  @override
+  Future<void> preparar() async {}
+  @override
+  Future<String?> instalada(AppInfo a) async => tem[a.id];
+  @override
+  Future<void> instalar(AppInfo a, File arquivo) async => tem[a.id] = a.windows!.versao;
+  @override
+  Future<void> abrir(AppInfo a) async {}
+  @override
+  Future<void> desinstalar(AppInfo a) async => tem.remove(a.id);
+}
+
+const base = 'https://github.com/$repositorio/releases/download/x';
+Map<String, Object?> release(String titulo, List<String> arquivos, {List<int> bytes = const [1], bool rascunho = false}) => {
+      'name': titulo,
+      'tag_name': 'x',
+      'draft': rascunho,
+      'assets': [
+        for (final a in arquivos)
+          {'name': a, 'browser_download_url': '$base/$a', 'size': bytes.length, 'digest': 'sha256:${sha256.convert(bytes)}', 'state': 'uploaded'},
+      ],
+    };
+
+class RedeFalsa extends Rede {
+  @override
+  Future<void> arquivo(Uri url, File destino, {required int tamanho, required String sha, required void Function(double) progresso}) async {
+    progresso(1);
+    await destino.create(recursive: true);
+  }
+}
+
+void main() {
+  late Directory tmp;
+  setUp(() async => tmp = await Directory.systemTemp.createTemp('addes_launcher'));
+  tearDown(() async => tmp.delete(recursive: true).catchError((Object _) => tmp));
+
+  test('a versão do pubspec e a do código são iguais', () {
+    expect(File('pubspec.yaml').readAsStringSync(), contains(RegExp('^version: $versaoDoLauncher\\+', multiLine: true)));
+  });
+
+  test('lê nome e versão do título das Releases', () {
+    expect(comparar('1.10.0', '1.9.9'), 1);
+    expect(comparar('2.4', '2.4.0'), 0);
+    expect(idDoNome('Player de Música'), 'player-de-musica');
+    final l = montarCatalogo(
+        jsonEncode([
+          release('My Streaming 1.3.0', ['MeuStreaming-Windows-1.3.0.zip']),
+          release('My Streaming v1.2.1', ['MeuStreaming-1.2.1.apk', 'MeuStreaming-Windows-1.2.1.zip']),
+          release('My Streaming 9.0', ['a.zip'], rascunho: true),
+          release('Jogo Novo 0.1', ['jogo.zip']),
+          release('sem versão', ['a.zip']),
+          {
+            'name': 'Falso 1.0',
+            'assets': [
+              {'name': 'a.zip', 'browser_download_url': 'https://outro.site/a.zip', 'size': 1}
+            ]
+          },
+        ]),
+        jsonEncode({
+          'apps': [
+            {'nome': 'My Streaming', 'cor': '#E5383B', 'icone': 'icones/a.png', 'executavel': '../fora.exe'},
+            {'nome': 'Player de Música', 'emBreve': true},
+          ]
+        }));
+    expect(l.map((a) => a.id), ['my-streaming', 'player-de-musica', 'jogo-novo']);
+    expect(l[0].windows!.versao, '1.3.0');
+    expect(l[0].android!.versao, '1.2.1');
+    expect(l[0].cor, 0xFFE5383B);
+    expect(l[0].executavel, '');
+    expect(l[1].emBreve, isTrue);
+  });
+
+  test('o loja/apps.json é válido', () {
+    final l = montarCatalogo('[]', File('loja/apps.json').readAsStringSync());
+    expect(l.map((a) => a.id), containsAll([idDoLauncher, 'my-streaming', 'studio-empire-tycoon']));
+    for (final a in l.where((a) => a.icone.isNotEmpty)) {
+      expect(File('loja/${a.icone.split('/loja/').last}').existsSync(), isTrue, reason: a.nome);
+    }
+  });
+
+  test('retoma download cortado', () async {
+    final bytes = List<int>.generate(50000, (i) => i % 251);
+    final intervalos = <String?>[];
+    final srv = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => srv.close(force: true));
+    srv.listen((r) async {
+      final faixa = r.headers.value('range');
+      intervalos.add(faixa);
+      if (faixa == null) {
+        final s = await r.response.detachSocket(writeHeaders: false);
+        s.write('HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: ${bytes.length}\r\n\r\n');
+        s.add(bytes.sublist(0, 20000));
+        await s.flush();
+        return s.close();
+      }
+      r.response.statusCode = 206;
+      r.response.add(bytes.sublist(int.parse(faixa.substring(6, faixa.length - 1))));
+      await r.response.close();
+    });
+    final alvo = File('${tmp.path}/a.zip');
+    await Rede().arquivo(Uri.parse('http://127.0.0.1:${srv.port}/'), alvo,
+        tamanho: bytes.length, sha: '${sha256.convert(bytes)}', progresso: (_) {});
+    expect(alvo.readAsBytesSync(), bytes);
+    expect(intervalos, [null, 'bytes=20000-']);
+  });
+
+  test('atualiza sozinho quando sai uma Release nova', () async {
+    var versao = '1.0';
+    var fora = false;
+    final srv = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => srv.close(force: true));
+    srv.listen((r) {
+      if (fora) r.response.statusCode = 500;
+      r.response.write(r.uri.path == '/r' ? jsonEncode([release('Jogo $versao', ['j.zip'])]) : '{"apps":[]}');
+      r.response.close();
+    });
+    final sistema = Falso(tmp), rede = RedeFalsa();
+    final loja = Loja(sistema, rede: rede, releases: Uri.parse('http://127.0.0.1:${srv.port}/r'), detalhes: Uri.parse('http://127.0.0.1:${srv.port}/d'));
+    addTearDown(loja.dispose);
+    Future<void> ate(bool Function() ok) async {
+      for (var i = 0; i < 200 && !ok(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(ok(), isTrue, reason: '${loja.erros} ${loja.aviso}');
+    }
+
+    await loja.iniciar();
+    expect(loja.situacao(loja.apps.single), Situacao.instalar);
+    loja.pedir(loja.apps.single);
+    await ate(() => loja.situacao(loja.apps.single) == Situacao.abrir);
+    versao = '1.1';
+    await loja.atualizarCatalogo();
+    await ate(() => loja.instaladas['jogo'] == '1.1');
+    fora = true;
+    await loja.atualizarCatalogo();
+    expect(loja.aviso, contains('500'));
+    expect(loja.apps, isNotEmpty);
+  });
+
+  test('descarta arquivo adulterado', () async {
+    final srv = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => srv.close(force: true));
+    srv.listen((r) {
+      r.response.headers.contentType = ContentType.binary;
+      r.response.add([9, 9, 9]);
+      r.response.close();
+    });
+    final alvo = File('${tmp.path}/x.zip');
+    await expectLater(
+        Rede().arquivo(Uri.parse('http://127.0.0.1:${srv.port}/'), alvo, tamanho: 3, sha: '${sha256.convert([1, 2, 3])}', progresso: (_) {}),
+        throwsA(isA<Aviso>()));
+    expect(alvo.existsSync(), isFalse);
+  });
+
+  testWidgets('mostra os apps no celular e no computador', (t) async {
+    for (final tamanho in [const Size(360, 720), const Size(1280, 720)]) {
+      t.view.physicalSize = tamanho;
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final loja = Loja(Falso(tmp))
+        ..carregando = false
+        ..apps = montarCatalogo(
+            jsonEncode([release('My Streaming 1.2.1', ['a.zip']), release('Studio Empire Tycoon 2.4', ['a.zip'])]),
+            File('loja/apps.json').readAsStringSync())
+        ..instaladas['my-streaming'] = '1.0.0';
+      await t.pumpWidget(AddesLauncher(loja));
+      expect(find.text('Atualizar'), findsOneWidget);
+      expect(find.text('Instalar'), findsOneWidget);
+      expect(find.text('Em breve'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    }
+  });
+
+  group('Windows de verdade', () {
+    Future<File> zip(String nome, String conteudo) async {
+      final d = Directory('${tmp.path}\\$nome\\A')..createSync(recursive: true);
+      File('${d.path}\\A.exe').writeAsStringSync(conteudo);
+      File('${d.path}\\crashpad_handler.exe').writeAsStringSync('auxiliar bem maior');
+      final z = File('${tmp.path}\\$nome.zip');
+      final r = await Process.run('tar.exe', ['-a', '-cf', z.path, '-C', d.parent.path, 'A']);
+      expect(r.exitCode, 0, reason: '${r.stderr}');
+      return z;
+    }
+
+    AppInfo app(String v, {String id = 'a'}) => AppInfo(
+        id: id, nome: 'App Ação', windows: Versao(versao: v, url: 'x', tamanho: 1));
+
+    test('instala, atualiza, protege app aberto e desinstala', () async {
+      final s = InstaladorWindows(raiz: Directory('${tmp.path}\\raiz com espaço'), atalhos: false);
+      await s.preparar();
+      await s.instalar(app('1.0'), await zip('v1', 'um'));
+      expect(await s.instalada(app('1.0')), '1.0');
+      final exe = File('${s.pasta('a').path}\\A\\A.exe');
+      final zip2 = await zip('v2', 'dois');
+
+      final aberto = await Process.start('cmd', ['/c', 'ping -n 30 127.0.0.1 >nul'], workingDirectory: exe.parent.path);
+      await Future<void>.delayed(const Duration(seconds: 1));
+      await expectLater(s.instalar(app('2.0'), zip2), throwsA(isA<Aviso>()));
+      expect(exe.readAsStringSync(), 'um');
+      await Process.run('taskkill', ['/F', '/T', '/PID', '${aberto.pid}']);
+      await Future<void>.delayed(const Duration(seconds: 1));
+
+      await s.instalar(app('2.0'), zip2);
+      expect(exe.readAsStringSync(), 'dois');
+      expect(await s.instalada(app('2.0')), '2.0');
+      await s.desinstalar(app('2.0'));
+      expect(await s.instalada(app('2.0')), isNull);
+      expect(s.pasta('a').existsSync(), isFalse);
+    });
+
+    test('troca o próprio launcher', () async {
+      final s = InstaladorWindows(raiz: Directory('${tmp.path}\\raiz'), atalhos: false);
+      await s.preparar();
+      File('${s.pastaDoLauncher.path}\\A\\A.exe')..createSync(recursive: true)..writeAsStringSync('velho');
+      await s.instalar(app('99.0', id: idDoLauncher), await zip('novo', 'novo'));
+      expect(await s.launcherPronto(), '99.0');
+      await s.trocarLauncher(esperarPid: 999999);
+      final exe = File('${s.pastaDoLauncher.path}\\A\\A.exe');
+      for (var i = 0; i < 60; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        if (exe.existsSync() && exe.readAsStringSync() == 'novo') break;
+      }
+      expect(exe.readAsStringSync(), 'novo');
+    });
+  }, skip: Platform.isWindows ? false : 'só no Windows');
+}

@@ -1,0 +1,127 @@
+name: Compilar
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, teste]
+    paths-ignore: ['loja/**', '**.md']
+permissions:
+  contents: write
+concurrency: compilar
+env:
+  FLUTTER: 3.50.4
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: flutter
+        with:
+          path: C:\flutter
+          key: flutter-${{ env.FLUTTER }}
+      - name: Baixar o Flutter
+        if: steps.flutter.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          curl.exe -fsSL -o flutter.zip "https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_$env:FLUTTER-stable.zip"
+          7z x flutter.zip -oC:\ | Out-Null
+          Remove-Item flutter.zip
+      - shell: pwsh
+        run: echo "C:\flutter\bin" >> $env:GITHUB_PATH
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+      - run: flutter build windows --release
+      - name: Montar a pasta do app
+        shell: pwsh
+        run: |
+          Copy-Item build\windows\x64\runner\Release AddesLauncher -Recurse
+          Rename-Item AddesLauncher\addes_launcher.exe AddesLauncher.exe
+          foreach ($d in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll') { Copy-Item "$env:SystemRoot\System32\$d" AddesLauncher\ }
+      - name: Conferir se ele se instala e abre
+        shell: pwsh
+        run: |
+          Start-Process AddesLauncher\AddesLauncher.exe
+          Start-Sleep 25
+          $p = Get-Process AddesLauncher -ErrorAction SilentlyContinue
+          if (-not $p) { throw "O launcher fechou sozinho" }
+          $p | ForEach-Object Path
+          if ($p.Path -notlike "$env:LOCALAPPDATA\AddesLauncher\launcher\*") { throw "Não abriu da pasta definitiva" }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
+          $i.Save("$PWD\tela.png")
+          $p | Stop-Process
+      - uses: actions/upload-artifact@v4
+        with: { name: tela, path: tela.png }
+      - name: Empacotar
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path pubspec.yaml -Pattern '^version: ([\d.]+)').Matches[0].Groups[1].Value
+          New-Item -ItemType Directory saida | Out-Null
+          Compress-Archive AddesLauncher "saida\AddesLauncher-Windows-$v.zip"
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: saida }
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/cache@v4
+        id: flutter
+        with:
+          path: /opt/flutter
+          key: flutter-linux-${{ env.FLUTTER }}
+      - name: Baixar o Flutter
+        if: steps.flutter.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_$FLUTTER-stable.tar.xz" | sudo tar xJ -C /opt
+          sudo chown -R "$USER" /opt/flutter
+      - run: echo /opt/flutter/bin >> "$GITHUB_PATH"
+      - name: Chave de assinatura
+        env:
+          CHAVE: ${{ secrets.ANDROID_CHAVE_BASE64 }}
+          SENHA: ${{ secrets.ANDROID_SENHA }}
+        run: |
+          # Sem a chave certa, um APK novo nunca instalaria por cima do antigo.
+          if [ -z "$CHAVE" ] || [ -z "$SENHA" ]; then
+            echo "::warning::Faltam os segredos da chave: o APK desta vez serve só para teste e não será publicado."
+          else
+            printf %s "$CHAVE" | base64 -d > android/addes-launcher.jks
+            printf 'storeFile=addes-launcher.jks\nstorePassword=%s\nkeyAlias=meusapps\nkeyPassword=%s\n' "$SENHA" "$SENHA" > android/key.properties
+          fi
+      - run: flutter pub get
+      - run: flutter build apk --release --target-platform android-arm,android-arm64
+      - name: Empacotar
+        run: |
+          v=$(sed -n 's/^version: \([0-9.]*\).*/\1/p' pubspec.yaml)
+          mkdir saida
+          if [ -f android/key.properties ]; then n="AddesLauncher-$v.apk"; else n="TESTE-sem-chave.apk"; fi
+          cp build/app/outputs/flutter-apk/app-release.apk "saida/$n"
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: saida }
+
+  publicar:
+    needs: [windows, android]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: saida, merge-multiple: true }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="$(sed -n 's/^version: \([0-9.]*\).*/\1/p' pubspec.yaml)"
+          t="addes-launcher-$v"
+          rm -f saida/TESTE-*
+          gh release view "$t" >/dev/null 2>&1 || gh release create "$t" --target "$GITHUB_SHA" --title "Addes Launcher $v" \
+            --notes "Windows: extraia o zip e abra AddesLauncher.exe uma vez. Android: instale o APK."
+          # Uma versão publicada não muda mais; para trocar, suba o número no pubspec.
+          ja="$(gh release view "$t" --json assets --jq '.assets[].name')"
+          for f in saida/*; do
+            grep -qxF "$(basename "$f")" <<<"$ja" && echo "já publicado: $f" || gh release upload "$t" "$f"
+          done
