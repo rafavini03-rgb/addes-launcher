@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:addes_launcher/baixar.dart';
 import 'package:addes_launcher/catalogo.dart';
 import 'package:addes_launcher/config.dart';
-import 'package:addes_launcher/instalador_windows.dart';
+import 'package:addes_launcher/instalador_pc.dart';
 import 'package:addes_launcher/loja.dart';
 
 import 'apoio.dart';
@@ -50,6 +50,33 @@ void main() {
     expect(l[0].cor, 0xFFE5383B);
     expect(l[0].executavel, '');
     expect(l[1].emBreve, isTrue);
+  });
+
+  test('app com repositório próprio vem das Releases de lá', () {
+    const repo = 'rafavini03-rgb/my_streaming';
+    final detalhes = jsonEncode({
+      'apps': [
+        {'nome': 'My Streaming', 'repositorio': repo},
+        {'nome': 'Outro', 'repositorio': 'dono/../x'},
+      ]
+    });
+    expect(repositoriosDosApps(detalhes), {repo});
+    final velhas = jsonEncode([release('My Streaming 1.2.1', ['a-windows.zip', 'a.apk'])]);
+    final l = montarCatalogo(velhas, detalhes, dosApps: {
+      repo: jsonEncode([
+        release('Meu Streaming v1.3.0', repo: repo, [
+          'MeuStreaming-Servidor-Linux-1.0.0.tar.gz',
+          'MeuStreaming-Linux-1.3.0.tar.gz',
+          'MeuStreaming-Windows-1.3.0.zip',
+        ]),
+        release('v1.4', repo: repo, ['de-outro.zip'].map((n) => n.replaceAll('zip', 'txt')).toList()),
+      ])
+    });
+    expect(l.first.windows!.versao, '1.3.0');
+    expect(l.first.linux!.url, endsWith('/MeuStreaming-Linux-1.3.0.tar.gz'));
+    expect(l.first.android!.versao, '1.2.1');
+    // Sem acesso ao repositório do app, continua valendo o que há no launcher.
+    expect(montarCatalogo(velhas, detalhes).first.windows!.versao, '1.2.1');
   });
 
   test('o loja/apps.json é válido', () {
@@ -97,7 +124,7 @@ void main() {
       r.response.close();
     });
     final sistema = Falso(tmp), rede = RedeFalsa();
-    final loja = Loja(sistema, rede: rede, releases: Uri.parse('http://127.0.0.1:${srv.port}/r'), detalhes: Uri.parse('http://127.0.0.1:${srv.port}/d'));
+    final loja = Loja(sistema, rede: rede, releases: (_) => Uri.parse('http://127.0.0.1:${srv.port}/r'), detalhes: Uri.parse('http://127.0.0.1:${srv.port}/d'));
     addTearDown(loja.dispose);
     Future<void> ate(bool Function() ok) async {
       for (var i = 0; i < 200 && !ok(); i++) {
@@ -187,4 +214,51 @@ void main() {
       expect(exe.existsSync() ? exe.readAsStringSync() : 'sumiu', 'novo', reason: log.existsSync() ? log.readAsStringSync() : 'o PowerShell nem começou');
     }, timeout: const Timeout(Duration(seconds: 100)));
   }, skip: Platform.isWindows ? false : 'só no Windows');
+
+  group('Linux de verdade', () {
+    Future<File> pacote(String nome, String fala) async {
+      final d = Directory('${tmp.path}/$nome/MeuApp/lib')..createSync(recursive: true);
+      File('${d.path}/libgrande.so').writeAsStringSync('x' * 9000);
+      final exe = File('${d.parent.path}/MeuApp')..writeAsStringSync('#!/bin/sh\necho $fala\n');
+      await Process.run('chmod', ['755', exe.path, '${d.path}/libgrande.so']);
+      final f = File('${tmp.path}/$nome.tar.gz');
+      expect((await Process.run('tar', ['-czf', f.path, '-C', '${tmp.path}/$nome', 'MeuApp'])).exitCode, 0);
+      return f;
+    }
+
+    AppInfo app(String v, {String id = 'meu-app'}) => AppInfo(id: id, nome: 'Meu App', linux: Versao(versao: v, url: 'x', tamanho: 1));
+
+    test('instala, atualiza, protege app aberto, cria atalho e desinstala', () async {
+      final casa = Directory('${tmp.path}/casa do João')..createSync();
+      Directory('${casa.path}/Desktop').createSync();
+      final s = InstaladorLinux(raiz: Directory('${casa.path}/dados'), casa: casa.path);
+      await s.preparar();
+      await s.instalar(app('1.0'), await pacote('v1', 'um'));
+      expect(await s.instalada(app('1.0')), '1.0');
+      final exe = File('${s.pasta('meu-app').path}/MeuApp/MeuApp');
+      expect((await Process.run(exe.path, [])).stdout, 'um\n');
+      final atalho = File('${casa.path}/Desktop/addes-meu-app.desktop');
+      expect(atalho.readAsStringSync(), contains('Exec="${exe.path}"'));
+
+      // Um programa de verdade rodando de dentro da pasta do app.
+      final dorme = await File('/bin/sleep').copy('${exe.parent.path}/dorme');
+      final p = await Process.start(dorme.path, ['30']);
+      final zip2 = await pacote('v2', 'dois');
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      await expectLater(s.instalar(app('2.0'), zip2), throwsA(isA<Aviso>()));
+      p.kill(ProcessSignal.sigkill);
+      await p.exitCode;
+      await s.instalar(app('2.0'), zip2);
+      expect((await Process.run(exe.path, [])).stdout, 'dois\n');
+
+      await s.iniciarComSistema(true);
+      expect(File('${casa.path}/.config/autostart/addes-launcher.desktop').existsSync(), isTrue);
+      await s.iniciarComSistema(false);
+      expect(File('${casa.path}/.config/autostart/addes-launcher.desktop').existsSync(), isFalse);
+
+      await s.desinstalar(app('2.0'));
+      expect(await s.instalada(app('2.0')), isNull);
+      expect(atalho.existsSync(), isFalse);
+    });
+  }, skip: Platform.isLinux ? false : 'só no Linux');
 }

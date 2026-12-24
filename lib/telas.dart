@@ -4,7 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'catalogo.dart';
 import 'config.dart';
-import 'instalador_windows.dart';
+import 'instalador.dart';
+import 'instalador_pc.dart';
 import 'loja.dart';
 
 const fundo = Color(0xFF12181F);
@@ -114,7 +115,7 @@ class _InicioState extends State<Inicio> with WidgetsBindingObserver {
 
   Future<void> _reabrir() async {
     final s = loja.sistema;
-    if (s is! InstaladorWindows) return;
+    if (s is! InstaladorPc) return;
     await s.trocarLauncher();
     exit(0);
   }
@@ -131,11 +132,11 @@ class _InicioState extends State<Inicio> with WidgetsBindingObserver {
                 value: loja.automatico,
                 onChanged: loja.definirAutomatico,
               ),
-              if (loja.sistema.windows)
+              if (loja.sistema.tipo != Sistema.android)
                 SwitchListTile(
-                  title: const Text('Abrir junto com o Windows'),
-                  value: loja.comWindows,
-                  onChanged: loja.definirComWindows,
+                  title: const Text('Abrir ao ligar o computador'),
+                  value: loja.comSistema,
+                  onChanged: loja.definirComSistema,
                 ),
               const Padding(padding: EdgeInsets.all(16), child: Text('Addes Launcher $versaoDoLauncher', style: TextStyle(color: apagado))),
             ]),
@@ -172,8 +173,8 @@ class LinhaDoApp extends StatelessWidget {
     final parado = s == Situacao.emBreve || s == Situacao.semVersao;
     final estado = switch (s) {
       Situacao.emBreve => 'Em breve',
-      Situacao.semVersao when app.windows == null && app.android == null => 'Ainda não publicado',
-      Situacao.semVersao => loja.sistema.windows ? 'Só para Android por enquanto' : 'Só para Windows por enquanto',
+      Situacao.semVersao when app.windows == null && app.linux == null && app.android == null => 'Ainda não publicado',
+      Situacao.semVersao => 'Ainda não disponível para ${loja.sistema.tipo.nome}',
       Situacao.instalar => 'Versão $nova',
       Situacao.atualizar => 'Versão $tem, a $nova está disponível',
       Situacao.abrir => 'Versão $tem',
@@ -245,7 +246,7 @@ class LinhaDoApp extends StatelessWidget {
 
   Future<void> _desinstalar(BuildContext context) async {
     // O Android já faz a própria pergunta.
-    if (loja.sistema.windows) {
+    if (loja.sistema.tipo != Sistema.android) {
       final ok = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(

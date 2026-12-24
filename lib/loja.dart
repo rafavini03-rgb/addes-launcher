@@ -8,17 +8,18 @@ import 'baixar.dart';
 import 'catalogo.dart';
 import 'config.dart';
 import 'instalador.dart';
-import 'instalador_windows.dart';
+import 'instalador_pc.dart';
 
 enum Situacao { emBreve, semVersao, instalar, atualizar, abrir, naFila, baixando, instalando }
 
 class Loja extends ChangeNotifier {
   final Instalador sistema;
   final Rede rede;
-  final Uri releases, detalhes;
-  Loja(this.sistema, {Rede? rede, Uri? releases, Uri? detalhes})
+  final Uri Function(String repo) releases;
+  final Uri detalhes;
+  Loja(this.sistema, {Rede? rede, Uri Function(String repo)? releases, Uri? detalhes})
       : rede = rede ?? Rede(),
-        releases = releases ?? Uri.https('api.github.com', '/repos/$repositorio/releases', {'per_page': '100'}),
+        releases = releases ?? ((r) => Uri.https('api.github.com', '/repos/$r/releases', {'per_page': '100'})),
         detalhes = detalhes ?? Uri.https('raw.githubusercontent.com', '/$repositorio/main/loja/apps.json');
 
   List<AppInfo> apps = [];
@@ -27,11 +28,12 @@ class Loja extends ChangeNotifier {
   final Map<String, double> _progresso = {};
   final Set<String> _instalando = {};
   final List<AppInfo> _fila = [];
-  bool carregando = true, automatico = true, comWindows = false, faltaPermissao = false;
+  bool carregando = true, automatico = true, comSistema = false, faltaPermissao = false;
   String? aviso; // problema geral, como falta de internet
   String? launcherPronto;
   bool _trabalhando = false, _conferindo = false;
   Timer? _relogio;
+  Map<String, String> _dosApps = {}; // Releases dos repositórios de cada app
 
   File get _ajustes => File('${sistema.dados.path}${Platform.pathSeparator}ajustes.json');
   File get _copia => File('${sistema.dados.path}${Platform.pathSeparator}catalogo.json');
@@ -41,13 +43,14 @@ class Loja extends ChangeNotifier {
     try {
       final j = jsonDecode(await _ajustes.readAsString()) as Map<String, dynamic>;
       automatico = j['automatico'] != false;
-      comWindows = j['comWindows'] == true;
+      comSistema = j['comWindows'] == true;
     } catch (_) {
       // Primeira vez: ficam os valores de fábrica.
     }
     try {
       final j = jsonDecode(await _copia.readAsString()) as Map;
-      apps = montarCatalogo(j['releases'] as String, j['detalhes'] as String);
+      if (j['dosApps'] is Map) _dosApps = (j['dosApps'] as Map).cast<String, String>();
+      apps = montarCatalogo(j['releases'] as String, j['detalhes'] as String, dosApps: _dosApps);
       await conferirInstaladas();
     } catch (_) {}
     await atualizarCatalogo();
@@ -69,7 +72,7 @@ class Loja extends ChangeNotifier {
   }
 
   Future<void> _salvar() =>
-      _ajustes.writeAsString(jsonEncode({'automatico': automatico, 'comWindows': comWindows}));
+      _ajustes.writeAsString(jsonEncode({'automatico': automatico, 'comWindows': comSistema}));
 
   Future<void> definirAutomatico(bool v) async {
     automatico = v;
@@ -78,12 +81,12 @@ class Loja extends ChangeNotifier {
     if (v) _atualizarSozinho();
   }
 
-  Future<void> definirComWindows(bool v) async {
-    comWindows = v;
+  Future<void> definirComSistema(bool v) async {
+    comSistema = v;
     notifyListeners();
     await _salvar();
     final s = sistema;
-    if (s is InstaladorWindows) await s.iniciarComWindows(v);
+    if (s is InstaladorPc) await s.iniciarComSistema(v);
   }
 
   Future<void> atualizarCatalogo() async {
@@ -92,10 +95,21 @@ class Loja extends ChangeNotifier {
     carregando = true;
     notifyListeners();
     try {
-      final (r, d) = await (rede.texto(releases), rede.texto(detalhes)).wait;
-      apps = montarCatalogo(r, d);
+      final (r, d) = await (rede.texto(releases(repositorio)), rede.texto(detalhes)).wait;
+      final repos = repositoriosDosApps(d);
+      // Se o repositório de um app falhar, vale o que já se sabia dele.
+      final textos = await Future.wait([
+        for (final x in repos) rede.texto(releases(x)).then<String?>((t) => t, onError: (Object _) => _dosApps[x]),
+      ]);
+      final novos = <String, String>{};
+      for (final (i, x) in repos.indexed) {
+        final t = textos[i];
+        if (t != null) novos[x] = t;
+      }
+      apps = montarCatalogo(r, d, dosApps: novos);
+      _dosApps = novos;
       aviso = null;
-      await _copia.writeAsString(jsonEncode({'releases': r, 'detalhes': d}));
+      await _copia.writeAsString(jsonEncode({'releases': r, 'detalhes': d, 'dosApps': novos}));
       await conferirInstaladas();
     } on ParallelWaitError<Object?, (AsyncError?, AsyncError?)> catch (e) {
       final erro = (e.errors.$1 ?? e.errors.$2)?.error;
@@ -122,7 +136,7 @@ class Loja extends ChangeNotifier {
       }
     }
     final s = sistema;
-    if (s is InstaladorWindows) launcherPronto = await s.launcherPronto();
+    if (s is InstaladorPc) launcherPronto = await s.launcherPronto();
     faltaPermissao = !await sistema.liberado();
     notifyListeners();
   }
@@ -169,7 +183,7 @@ class Loja extends ChangeNotifier {
       if (v == null) continue;
       _progresso[a.id] = 0;
       notifyListeners();
-      final arq = File('${sistema.dados.path}${Platform.pathSeparator}baixados${Platform.pathSeparator}${a.id}-${v.versao}.${sistema.windows ? 'zip' : 'apk'}');
+      final arq = File('${sistema.dados.path}${Platform.pathSeparator}baixados${Platform.pathSeparator}${a.id}-${v.versao}.${sistema.tipo.extensao}');
       try {
         var ultimo = 0.0;
         await rede.arquivo(Uri.parse(v.url), arq, tamanho: v.tamanho, sha: v.sha256, progresso: (p) {

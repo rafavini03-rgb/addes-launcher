@@ -3,6 +3,7 @@
     { "nome": "Addes Launcher", "icone": "icones/addes-launcher.png" },
     {
       "nome": "My Streaming",
+      "repositorio": "rafavini03-rgb/my_streaming",
       "descricao": "Seus filmes e séries do Drive ou do HD.",
       "cor": "#E5383B",
       "icone": "icones/my-streaming.png",

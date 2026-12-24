@@ -124,8 +124,65 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: android, path: saida }
 
+  # Compilado no Debian 12, a base do BookwormPup64, para servir nele.
+  linux:
+    runs-on: ubuntu-latest
+    container: debian:12
+    env: { DEBIAN_FRONTEND: noninteractive }
+    steps:
+      - run: apt-get update -q && apt-get install -yq --no-install-recommends ca-certificates git curl xz-utils unzip procps clang cmake ninja-build pkg-config libgtk-3-dev
+      - uses: actions/checkout@v4
+      - name: Baixar o Flutter
+        run: |
+          curl -fsSL "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_$FLUTTER-stable.tar.xz" | tar xJ --no-same-owner -C /opt
+          git config --global --add safe.directory '*'
+          echo /opt/flutter/bin >> "$GITHUB_PATH"
+      - run: flutter pub get
+      - run: flutter test
+      - run: flutter build linux --release
+      - name: Empacotar
+        run: |
+          v=$(sed -n 's/^version: \([0-9.]*\).*/\1/p' pubspec.yaml)
+          cp -r build/linux/x64/release/bundle AddesLauncher
+          mv AddesLauncher/addes_launcher AddesLauncher/AddesLauncher
+          mkdir saida && tar -czf "saida/AddesLauncher-Linux-$v.tar.gz" AddesLauncher
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: saida }
+
+  # Um Debian 12 sem nada de programação, com a pessoa como root, igual ao Puppy.
+  linux-limpo:
+    needs: linux
+    runs-on: ubuntu-latest
+    container: debian:12
+    env: { DEBIAN_FRONTEND: noninteractive, HOME: /root }
+    steps:
+      - run: apt-get update -q && apt-get install -yq --no-install-recommends ca-certificates procps libgtk-3-0 libgl1 libegl1 libgl1-mesa-dri fonts-dejavu-core xvfb xauth imagemagick
+      - uses: actions/download-artifact@v4
+        with: { name: linux }
+      - name: Conferir se ele se instala, abre e troca a si mesmo
+        run: |
+          mkdir -p /root/Desktop
+          Xvfb :9 -screen 0 1100x720x24 & export DISPLAY=:9
+          sleep 2
+          tar -xzf AddesLauncher-Linux-*.tar.gz
+          ./AddesLauncher/AddesLauncher
+          sleep 25
+          r=/root/.local/share/addes-launcher
+          p=$(pgrep -f "$r/launcher" | head -1) || { echo "::error::Fechou ou não abriu da pasta definitiva"; exit 1; }
+          readlink /proc/$p/exe
+          cat /root/Desktop/addes-addes-launcher.desktop
+          import -window root -resize 900x tela.jpg
+          [ "$GITHUB_REF_NAME" != teste ] || base64 -w 4000 tela.jpg | sed 's/^/TELALINUX:/'
+          kill $p; sleep 2
+          mkdir "$r/launcher.novo"; cp -r AddesLauncher "$r/launcher.novo/"; touch "$r/launcher.novo/AddesLauncher/marca"
+          echo '{"versao":"99.0","executavel":"AddesLauncher/AddesLauncher"}' > "$r/launcher.pronto.json"
+          "$r/launcher/AddesLauncher/AddesLauncher"
+          sleep 10
+          [ -f "$r/launcher/AddesLauncher/marca" ] || { echo "::error::A pasta não foi trocada"; exit 1; }
+          pkill -f "$r/launcher" || { echo "::error::Não reabriu depois da troca"; exit 1; }
+
   publicar:
-    needs: [windows, android]
+    needs: [windows, android, linux-limpo]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
@@ -139,7 +196,7 @@ jobs:
           t="addes-launcher-$v"
           rm -f saida/TESTE-* saida/tela.png
           gh release view "$t" >/dev/null 2>&1 || gh release create "$t" --target "$GITHUB_SHA" --title "Addes Launcher $v" \
-            --notes "Windows: extraia o zip e abra AddesLauncher.exe uma vez. Android: instale o APK."
+            --notes "Windows: extraia o zip e abra AddesLauncher.exe uma vez. Linux (BookwormPup64): extraia o tar.gz e abra AddesLauncher uma vez. Android: instale o APK."
           # Uma versão publicada não muda mais; para trocar, suba o número no pubspec.
           ja="$(gh release view "$t" --json assets --jq '.assets[].name')"
           for f in saida/*; do

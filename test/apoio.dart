@@ -13,7 +13,7 @@ class Falso extends Instalador {
   @override
   Directory get dados => pasta;
   @override
-  bool get windows => true;
+  Sistema get tipo => Sistema.windows;
   @override
   Future<void> preparar() async {}
   @override
@@ -26,14 +26,13 @@ class Falso extends Instalador {
   Future<void> desinstalar(AppInfo a) async => tem.remove(a.id);
 }
 
-const base = 'https://github.com/$repositorio/releases/download/x';
-Map<String, Object?> release(String titulo, List<String> arquivos, {List<int> bytes = const [1], bool rascunho = false}) => {
+Map<String, Object?> release(String titulo, List<String> arquivos, {List<int> bytes = const [1], bool rascunho = false, String repo = repositorio}) => {
       'name': titulo,
       'tag_name': 'x',
       'draft': rascunho,
       'assets': [
         for (final a in arquivos)
-          {'name': a, 'browser_download_url': '$base/$a', 'size': bytes.length, 'digest': 'sha256:${sha256.convert(bytes)}', 'state': 'uploaded'},
+          {'name': a, 'browser_download_url': 'https://github.com/$repo/releases/download/x/$a', 'size': bytes.length, 'digest': 'sha256:${sha256.convert(bytes)}', 'state': 'uploaded'},
       ],
     };
 

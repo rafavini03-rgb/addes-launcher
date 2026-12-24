@@ -6,13 +6,26 @@ import 'package:flutter/services.dart';
 import 'baixar.dart';
 import 'catalogo.dart';
 import 'config.dart';
-import 'instalador_windows.dart';
+import 'instalador_pc.dart';
+
+enum Sistema {
+  windows('Windows', 'zip'),
+  linux('Linux', 'tar.gz'),
+  android('Android', 'apk');
+
+  final String nome, extensao;
+  const Sistema(this.nome, this.extensao);
+}
 
 /// O que cada sistema precisa saber fazer.
 abstract class Instalador {
   Directory get dados;
-  bool get windows;
-  Versao? versaoDe(AppInfo a) => windows ? a.windows : a.android;
+  Sistema get tipo;
+  Versao? versaoDe(AppInfo a) => switch (tipo) {
+        Sistema.windows => a.windows,
+        Sistema.linux => a.linux,
+        Sistema.android => a.android,
+      };
   Future<void> preparar();
   Future<String?> instalada(AppInfo a);
 
@@ -23,7 +36,10 @@ abstract class Instalador {
   Future<void> abrir(AppInfo a);
   Future<void> desinstalar(AppInfo a);
 
-  static Instalador doSistema() => Platform.isAndroid ? InstaladorAndroid() : InstaladorWindows();
+  static Instalador doSistema() {
+    if (Platform.isAndroid) return InstaladorAndroid();
+    return Platform.isLinux ? InstaladorLinux() : InstaladorWindows();
+  }
 }
 
 class InstaladorAndroid extends Instalador {
@@ -38,7 +54,7 @@ class InstaladorAndroid extends Instalador {
   @override
   Directory get dados => _dados;
   @override
-  bool get windows => false;
+  Sistema get tipo => Sistema.android;
 
   @override
   Future<void> preparar() async {

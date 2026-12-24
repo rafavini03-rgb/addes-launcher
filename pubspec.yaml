@@ -1,10 +1,10 @@
 name: addes_launcher
-description: "Instala e atualiza meus apps no Windows e no Android."
+description: "Instala e atualiza meus apps no Windows, no Linux e no Android."
 publish_to: 'none'
 
 # Ao mudar a versão, mude também versaoDoLauncher em lib/config.dart
 # (o teste avisa se esquecer). O número depois do + precisa sempre subir.
-version: 1.0.0+1
+version: 1.1.0+2
 
 environment:
   sdk: ^3.14.4
@@ -22,6 +22,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - loja/icones/addes-launcher.png
   fonts:
     - family: Bebas
       fonts:

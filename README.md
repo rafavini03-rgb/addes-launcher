@@ -1,20 +1,28 @@
 # Addes Launcher
 
-Instala e atualiza meus apps no Windows e no Android. As versões vêm das [Releases](../../releases) deste repositório.
+Instala e atualiza meus apps no Windows, no Linux (BookwormPup64) e no Android. As [Releases](../../releases) daqui são só as do launcher; cada app fica nas Releases do próprio repositório.
 
-## Publicar uma versão
+## Incluir um app
 
-Em **Releases > Draft a new release**:
+Em `loja/apps.json`:
 
-| Campo | Exemplo |
+```json
+{ "nome": "Meu App", "descricao": "O que ele faz.", "cor": "#3A86FF", "repositorio": "rafavini03-rgb/meu_app" }
+```
+
+O repositório precisa ser **público**. Ícone (`icone`) e `"emBreve": true` são opcionais.
+
+## Publicar uma versão de um app
+
+No repositório do app, crie uma Release com o nome e a versão no título, como `Studio Empire Tycoon 2.4`, e anexe:
+
+| Sistema | Arquivo |
 | --- | --- |
-| Tag | `studio-empire-tycoon-2.4` |
-| Título | `Studio Empire Tycoon 2.4` (nome do app e versão) |
-| Arquivos | `.zip` para Windows, `.apk` para Android |
+| Windows | `.zip` |
+| Linux | `.tar.gz` com `Linux` no nome |
+| Android | `.apk` |
 
-O launcher acha o `.exe` dentro do zip sozinho. Rascunhos e pré-lançamentos são ignorados. Cada arquivo pode ter até 2 GB.
-
-App novo já aparece só com a Release. Para dar descrição, cor, ícone ou marcar "em breve", inclua-o em `loja/apps.json` com o mesmo nome do título.
+O launcher acha o programa dentro do pacote sozinho. Rascunhos e pré-lançamentos são ignorados. Cada arquivo pode ter até 2 GB.
 
 ## Nova versão do launcher
 

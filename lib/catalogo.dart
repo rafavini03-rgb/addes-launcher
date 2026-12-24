@@ -47,7 +47,7 @@ class AppInfo {
 
   /// Opcionais: sem eles, o launcher descobre sozinho ao instalar.
   final String executavel, pacote;
-  final Versao? windows, android;
+  final Versao? windows, linux, android;
   const AppInfo({
     required this.id,
     required this.nome,
@@ -58,49 +58,80 @@ class AppInfo {
     this.executavel = '',
     this.pacote = '',
     this.windows,
+    this.linux,
     this.android,
   });
 }
 
 class _Achado {
   final String nome;
-  Versao? windows, android;
+  Versao? windows, linux, android;
   _Achado(this.nome);
+
+  /// Cada sistema fica com a sua maior versão: um pode sair depois do outro.
+  void somar(List<dynamic> arquivos, String versao, String repo) {
+    Versao? maior(Versao? tem, Versao? nova) =>
+        nova != null && (tem == null || comparar(nova.versao, tem.versao) > 0) ? nova : tem;
+    windows = maior(windows, _arquivo(arquivos, versao, repo, '.zip', evitar: RegExp('linux|macos|servidor')));
+    linux = maior(linux, _arquivo(arquivos, versao, repo, '.tar.gz', exigir: 'linux', evitar: RegExp('servidor|arm|aarch')));
+    android = maior(android, _arquivo(arquivos, versao, repo, '.apk'));
+  }
 }
 
-Versao? _arquivo(List<dynamic> arquivos, String versao, String final_) {
-  Versao? melhor;
+Versao? _arquivo(List<dynamic> arquivos, String versao, String repo, String fim, {String exigir = '', RegExp? evitar}) {
   for (final a in arquivos) {
     if (a is! Map || a['state'] == 'starter') continue; // envio ainda incompleto
     final nome = '${a['name']}'.toLowerCase(), url = '${a['browser_download_url']}', tamanho = a['size'];
-    if (!nome.endsWith(final_) || RegExp('linux|macos').hasMatch(nome)) continue;
-    if (!url.startsWith('https://github.com/$repositorio/releases/download/') || tamanho is! int || tamanho <= 0) continue;
-    final v = Versao(versao: versao, url: url, tamanho: tamanho, sha256: _sha.firstMatch('${a['digest']}')?.group(1) ?? '');
-    if (melhor == null || nome.contains('windows')) melhor = v;
+    if (!nome.endsWith(fim) || !nome.contains(exigir) || (evitar?.hasMatch(nome) ?? false)) continue;
+    if (!url.startsWith('https://github.com/$repo/releases/download/') || tamanho is! int || tamanho <= 0) continue;
+    return Versao(versao: versao, url: url, tamanho: tamanho, sha256: _sha.firstMatch('${a['digest']}')?.group(1) ?? '');
   }
-  return melhor;
+  return null;
 }
 
-/// Junta as Releases (nome e versão no título) com o loja/apps.json, que só
-/// acrescenta descrição, cor, ícone, ordem e "em breve".
-/// Lança FormatException se algum dos textos não for o esperado.
-List<AppInfo> montarCatalogo(String releases, String detalhes) {
-  final r = jsonDecode(releases), d = jsonDecode(detalhes);
-  if (r is! List || d is! Map || d['apps'] is! List) throw const FormatException('Catálogo inválido');
+final _repo = RegExp(r'^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$');
+String? _repoDe(Object? j) {
+  final r = j is Map ? j['repositorio'] : null;
+  return r is String && _repo.hasMatch(r) ? r : null;
+}
 
-  final achados = <String, _Achado>{};
+/// Repositórios próprios dos apps, citados no loja/apps.json.
+Set<String> repositoriosDosApps(String detalhes) {
+  final d = jsonDecode(detalhes);
+  if (d is! Map || d['apps'] is! List) throw const FormatException('Catálogo inválido');
+  return {for (final j in d['apps'] as List) ?_repoDe(j)};
+}
+
+/// Lista as Releases prontas de um texto da API: (título, versão, arquivos).
+Iterable<(String, String, List<dynamic>)> _prontas(String releases) sync* {
+  final r = jsonDecode(releases);
+  if (r is! List) throw const FormatException('Catálogo inválido');
   for (final j in r) {
     if (j is! Map || j['draft'] == true || j['prerelease'] == true || j['assets'] is! List) continue;
     // Sem título, vale a tag: my-streaming-1.2.1
-    final m = _titulo.firstMatch('${j['name'] ?? ''}'.trim()) ?? _titulo.firstMatch('${j['tag_name'] ?? ''}'.trim());
-    if (m == null) continue;
-    final nome = m.group(1)!, versao = m.group(2)!, id = idDoNome(nome);
-    if (!_id.hasMatch(id)) continue;
-    final a = achados.putIfAbsent(id, () => _Achado(nome));
-    // Cada sistema tem a sua maior versão: o APK pode sair depois do zip.
-    final w = _arquivo(j['assets'] as List, versao, '.zip'), p = _arquivo(j['assets'] as List, versao, '.apk');
-    if (w != null && (a.windows == null || comparar(versao, a.windows!.versao) > 0)) a.windows = w;
-    if (p != null && (a.android == null || comparar(versao, a.android!.versao) > 0)) a.android = p;
+    final titulo = '${j['name'] ?? ''}'.trim(), tag = '${j['tag_name'] ?? ''}'.trim();
+    final m = _titulo.firstMatch(titulo) ?? _titulo.firstMatch(tag);
+    if (m != null) {
+      yield (m.group(1)!, m.group(2)!, j['assets'] as List);
+      continue;
+    }
+    // Só o número, como v1.3.0: serve no repositório de um app só.
+    final n = RegExp(r'^v?(\d+(?:\.\d+){0,3})$').firstMatch(titulo.isEmpty ? tag : titulo);
+    if (n != null) yield ('', n.group(1)!, j['assets'] as List);
+  }
+}
+
+/// Junta as Releases com o loja/apps.json. App com "repositorio" vem das
+/// Releases de lá ([dosApps]); os outros, das Releases do launcher, pelo nome
+/// no título. Lança FormatException se algum texto não for o esperado.
+List<AppInfo> montarCatalogo(String releases, String detalhes, {Map<String, String> dosApps = const {}}) {
+  final d = jsonDecode(detalhes);
+  if (d is! Map || d['apps'] is! List) throw const FormatException('Catálogo inválido');
+
+  final achados = <String, _Achado>{};
+  for (final (nome, versao, arquivos) in _prontas(releases)) {
+    final id = idDoNome(nome);
+    if (_id.hasMatch(id)) achados.putIfAbsent(id, () => _Achado(nome)).somar(arquivos, versao, repositorio);
   }
 
   final lista = <AppInfo>[];
@@ -108,7 +139,13 @@ List<AppInfo> montarCatalogo(String releases, String detalhes) {
     if (j is! Map || j['nome'] is! String) continue;
     final id = idDoNome(j['nome'] as String);
     if (!_id.hasMatch(id) || lista.any((a) => a.id == id)) continue;
-    final a = achados.remove(id);
+    final a = achados.remove(id) ?? _Achado(id);
+    final repo = _repoDe(j), doApp = dosApps[repo];
+    if (repo != null && doApp != null) {
+      for (final (_, versao, arquivos) in _prontas(doApp)) {
+        a.somar(arquivos, versao, repo);
+      }
+    }
     final cor = '${j['cor'] ?? ''}', icone = '${j['icone'] ?? ''}', exe = '${j['executavel'] ?? ''}', pacote = '${j['pacote'] ?? ''}';
     lista.add(AppInfo(
       id: id,
@@ -119,14 +156,15 @@ List<AppInfo> montarCatalogo(String releases, String detalhes) {
       emBreve: j['emBreve'] == true,
       executavel: caminhoSeguro(exe) ? exe : '',
       pacote: _pacote.hasMatch(pacote) ? pacote : '',
-      windows: a?.windows,
-      android: a?.android,
+      windows: a.windows,
+      linux: a.linux,
+      android: a.android,
     ));
   }
   // App publicado que ainda não está no apps.json aparece mesmo assim.
-  for (final e in achados.entries) {
-    if (e.value.windows != null || e.value.android != null) {
-      lista.add(AppInfo(id: e.key, nome: e.value.nome, windows: e.value.windows, android: e.value.android));
+  for (final MapEntry(key: id, value: a) in achados.entries) {
+    if (a.windows != null || a.linux != null || a.android != null) {
+      lista.add(AppInfo(id: id, nome: a.nome, windows: a.windows, linux: a.linux, android: a.android));
     }
   }
   return lista;
