@@ -24,6 +24,10 @@ No repositório do app, crie uma Release com o nome e a versão no título, como
 
 O launcher acha o programa dentro do pacote sozinho. Rascunhos e pré-lançamentos são ignorados. Cada arquivo pode ter até 2 GB.
 
+## Servidor do My Streaming
+
+Só aparece no Linux. O launcher procura `MeuStreaming-Servidor-Linux-VERSÃO.tar.gz` nas Releases daqui e nas do `my_streaming`, e roda o `instalar.sh` do pacote: em um terminal na primeira vez, sem perguntas nas atualizações. O código está em `lib/servidor_linux.dart`.
+
 ## Nova versão do launcher
 
 Suba a versão em `pubspec.yaml` e em `lib/config.dart` e envie para `main`. O GitHub compila e publica.

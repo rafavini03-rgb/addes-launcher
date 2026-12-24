@@ -70,7 +70,7 @@ class _InicioState extends State<Inicio> with WidgetsBindingObserver {
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: loja,
         builder: (context, _) {
-          final apps = loja.apps.where((a) => a.id != idDoLauncher).toList();
+          final apps = loja.apps.where((a) => a.id != idDoLauncher && (!a.ehServidor || loja.sistema.tipo == Sistema.linux)).toList();
           final eu = loja.apps.where((a) => a.id == idDoLauncher).firstOrNull;
           return Scaffold(
             body: SafeArea(
@@ -170,6 +170,7 @@ class LinhaDoApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = loja.situacao(app), tem = loja.instaladas[app.id], nova = loja.sistema.versaoDe(app)?.versao;
     final erro = loja.erros[app.id];
+    final abrir = app.ehServidor ? 'Ver situação' : 'Abrir';
     final parado = s == Situacao.emBreve || s == Situacao.semVersao;
     final estado = switch (s) {
       Situacao.emBreve => 'Em breve',
@@ -180,6 +181,7 @@ class LinhaDoApp extends StatelessWidget {
       Situacao.abrir => 'Versão $tem',
       Situacao.naFila => 'Na fila',
       Situacao.baixando => 'Baixando ${(loja.progresso(app) * 100).round()}%',
+      Situacao.instalando when app.ehServidor => 'Instalando. Se abrir uma janela de texto, siga os passos nela.',
       Situacao.instalando => 'Instalando',
     };
     return Container(
@@ -214,17 +216,17 @@ class LinhaDoApp extends StatelessWidget {
               ),
               if (!parado)
                 Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  if (s == Situacao.atualizar) OutlinedButton(onPressed: () => loja.abrir(app), child: const Text('Abrir')),
+                  if (s == Situacao.atualizar) OutlinedButton(onPressed: () => loja.abrir(app), child: Text(abrir)),
                   switch (s) {
                     Situacao.instalar => FilledButton(onPressed: () => _pedir(), child: const Text('Instalar')),
                     Situacao.atualizar => FilledButton(onPressed: () => _pedir(), child: const Text('Atualizar')),
-                    Situacao.abrir => FilledButton(onPressed: () => loja.abrir(app), child: const Text('Abrir')),
+                    Situacao.abrir => FilledButton(onPressed: () => loja.abrir(app), child: Text(abrir)),
                     _ => const FilledButton(onPressed: null, child: Text('Aguarde')),
                   },
                   if (tem != null && (s == Situacao.abrir || s == Situacao.atualizar))
                     PopupMenuButton<void>(
                       tooltip: 'Mais opções',
-                      itemBuilder: (_) => [PopupMenuItem(onTap: () => _desinstalar(context), child: const Text('Desinstalar'))],
+                      itemBuilder: (_) => [PopupMenuItem(onTap: () => _desinstalar(context), child: Text(app.ehServidor ? 'Tirar do acervo' : 'Desinstalar'))],
                     ),
                 ]),
             ],
@@ -250,11 +252,13 @@ class LinhaDoApp extends StatelessWidget {
       final ok = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
-          title: Text('Desinstalar ${app.nome}?'),
-          content: const Text('Dá para instalar de novo quando quiser.'),
+          title: Text(app.ehServidor ? 'Tirar este computador do acervo?' : 'Desinstalar ${app.nome}?'),
+          content: Text(app.ehServidor
+              ? 'Os filmes daqui deixam de aparecer no app, e a conta sai deste computador. Os arquivos continuam no disco.'
+              : 'Dá para instalar de novo quando quiser.'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Desinstalar')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(app.ehServidor ? 'Tirar' : 'Desinstalar')),
           ],
         ),
       );

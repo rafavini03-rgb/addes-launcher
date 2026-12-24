@@ -33,6 +33,9 @@ abstract class Instalador {
   Future<bool> liberado() async => true;
   Future<void> pedirPermissao() async {}
   Future<void> instalar(AppInfo a, File arquivo);
+
+  /// Falso quando a instalação precisa de alguém na frente do computador.
+  Future<bool> podeSozinho(AppInfo a) async => true;
   Future<void> abrir(AppInfo a);
   Future<void> desinstalar(AppInfo a);
 

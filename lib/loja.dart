@@ -141,11 +141,11 @@ class Loja extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _atualizarSozinho() {
+  Future<void> _atualizarSozinho() async {
     // Sem a permissão do Android, esperar a pessoa tocar em Atualizar.
     if (faltaPermissao) return;
-    for (final a in apps) {
-      if (situacao(a) == Situacao.atualizar && a.id != idDoLauncher) pedir(a);
+    for (final a in [...apps]) {
+      if (situacao(a) == Situacao.atualizar && a.id != idDoLauncher && await sistema.podeSozinho(a)) pedir(a);
     }
     // O launcher por último: no Android, atualizar a si mesmo fecha o app.
     for (final a in apps) {

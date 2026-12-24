@@ -5,6 +5,7 @@ import 'baixar.dart';
 import 'catalogo.dart';
 import 'config.dart';
 import 'instalador.dart';
+import 'servidor_linux.dart';
 
 /// O que Windows e Linux têm em comum. Cada app fica em <raiz>/apps/<id>. A
 /// versão nova é montada ao lado e trocada de uma vez; se algo falhar, a
@@ -325,10 +326,40 @@ if ($ok -and (Test-Path -LiteralPath $velha)) { Remove-Item -LiteralPath $velha 
 /// Feito para o BookwormPup64 (Puppy Linux), mas vale para outros Linux.
 class InstaladorLinux extends InstaladorPc {
   final String casa;
-  InstaladorLinux._(this.casa, Directory? raiz, bool atalhos)
-      : super(raiz ?? Directory('${Platform.environment['XDG_DATA_HOME'] ?? '$casa/.local/share'}/addes-launcher'), atalhos);
-  factory InstaladorLinux({Directory? raiz, bool atalhos = true, String? casa}) =>
-      InstaladorLinux._(casa ?? Platform.environment['HOME'] ?? '/root', raiz, atalhos);
+  late final ServidorLinux servidor;
+  InstaladorLinux._(this.casa, Directory? raiz, bool atalhos, ServidorLinux? servidor) : super(raiz ?? _raiz(casa), atalhos) {
+    this.servidor = servidor ?? ServidorLinux();
+  }
+  factory InstaladorLinux({Directory? raiz, bool atalhos = true, String? casa, ServidorLinux? servidor}) =>
+      InstaladorLinux._(casa ?? Platform.environment['HOME'] ?? '/root', raiz, atalhos, servidor);
+
+  /// Sem sessão salva, o Puppy esquece ao desligar tudo o que não está em
+  /// /mnt/home, que é o disco de verdade.
+  static Directory _raiz(String casa) => _puppy && Directory('/mnt/home').existsSync()
+      ? Directory('/mnt/home/addes-launcher')
+      : Directory('${Platform.environment['XDG_DATA_HOME'] ?? '$casa/.local/share'}/addes-launcher');
+
+  @override
+  Future<void> preparar() async {
+    await super.preparar();
+    // O menu do Puppy também pode ter sido esquecido.
+    final exe = File('${pastaDoLauncher.path}/AddesLauncher/$_nomeExe');
+    if (_puppy && atalhos && await exe.exists() && !await File('${_menu.path}/addes-$idDoLauncher.desktop').exists()) {
+      await _atalho(idDoLauncher, 'Addes Launcher', exe.path, area: true);
+    }
+  }
+
+  // O servidor tem instalador próprio e não fica na pasta dos apps.
+  @override
+  Future<String?> instalada(AppInfo a) => a.ehServidor ? servidor.versao() : super.instalada(a);
+  @override
+  Future<bool> podeSozinho(AppInfo a) async => !a.ehServidor || await servidor.dispensaPessoa();
+  @override
+  Future<void> instalar(AppInfo a, File arquivo) => a.ehServidor ? servidor.instalar(arquivo) : super.instalar(a, arquivo);
+  @override
+  Future<void> abrir(AppInfo a) => a.ehServidor ? servidor.situacao() : super.abrir(a);
+  @override
+  Future<void> desinstalar(AppInfo a) => a.ehServidor ? servidor.sair() : super.desinstalar(a);
 
   @override
   Sistema get tipo => Sistema.linux;
@@ -359,7 +390,7 @@ class InstaladorLinux extends InstaladorPc {
 
   // ---- Menu e área de trabalho ----
 
-  bool get _puppy => File('/etc/DISTRO_SPECS').existsSync();
+  static bool get _puppy => File('/etc/rc.d/PUPSTATE').existsSync();
 
   /// O menu do Puppy lê a pasta do sistema, e lá a pessoa já é root.
   Directory get _menu => Directory(_puppy ? '/usr/share/applications' : '$casa/.local/share/applications');

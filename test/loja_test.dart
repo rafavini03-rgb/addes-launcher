@@ -8,6 +8,7 @@ import 'package:addes_launcher/catalogo.dart';
 import 'package:addes_launcher/config.dart';
 import 'package:addes_launcher/instalador_pc.dart';
 import 'package:addes_launcher/loja.dart';
+import 'package:addes_launcher/servidor_linux.dart';
 
 import 'apoio.dart';
 
@@ -77,6 +78,30 @@ void main() {
     expect(l.first.android!.versao, '1.2.1');
     // Sem acesso ao repositório do app, continua valendo o que há no launcher.
     expect(montarCatalogo(velhas, detalhes).first.windows!.versao, '1.2.1');
+  });
+
+  test('o servidor vira um item próprio, e a versão vem do arquivo', () {
+    const repo = 'rafavini03-rgb/my_streaming';
+    final detalhes = File('loja/apps.json').readAsStringSync();
+    final daqui = jsonEncode([
+      release('My Streaming Servidor 1.1.0', ['MeuStreaming-Servidor-Linux-1.1.0.tar.gz.sha256', 'MeuStreaming-Servidor-Linux-1.1.0.tar.gz']),
+      release('My Streaming 1.3.0', ['MeuStreaming-Windows-1.3.0.zip', 'MeuStreaming-1.3.0.apk']),
+    ]);
+    var l = montarCatalogo(daqui, detalhes);
+    var s = l.singleWhere((a) => a.ehServidor);
+    expect(s.linux!.versao, '1.1.0');
+    expect(s.linux!.url, endsWith('.tar.gz'));
+    expect(l.indexOf(s), l.indexWhere((a) => a.id == 'my-streaming') + 1);
+    expect(l.singleWhere((a) => a.id == 'my-streaming').linux, isNull);
+    // Também quando passar para o repositório do My Streaming.
+    l = montarCatalogo(daqui, detalhes, dosApps: {
+      repo: jsonEncode([
+        release('Meu Streaming v1.4.0', repo: repo, ['MeuStreaming-Windows-1.4.0.zip', 'MeuStreaming-Servidor-Linux-1.2.0.tar.gz'])
+      ])
+    });
+    s = l.singleWhere((a) => a.ehServidor);
+    expect(s.linux!.versao, '1.2.0');
+    expect(l.singleWhere((a) => a.id == 'my-streaming').windows!.versao, '1.4.0');
   });
 
   test('o loja/apps.json é válido', () {
@@ -260,5 +285,44 @@ void main() {
       expect(await s.instalada(app('2.0')), isNull);
       expect(atalho.existsSync(), isFalse);
     });
+
+    test('servidor: pergunta no terminal na primeira vez e atualiza calado depois', () async {
+      final destino = Directory('${tmp.path}/disco/meu-streaming');
+      Future<File> pacote(String v, {int codigo = 0}) async {
+        final d = Directory('${tmp.path}/s$v/meu-streaming-servidor')..createSync(recursive: true);
+        File('${d.path}/instalar.sh').writeAsStringSync("""
+#!/bin/sh
+[ $codigo = 0 ] || { echo 'Erro: disco cheio' >&2; exit $codigo; }
+mkdir -p '${destino.path}'
+if [ -t 0 ]; then echo sim > '${tmp.path}/teve-terminal'; else rm -f '${tmp.path}/teve-terminal'; fi
+printf '#!/bin/sh\\necho $v\\n' > '${destino.path}/servidor'
+printf '#!/bin/sh\\necho "Conta:  dono@teste.com"\\n' > '${destino.path}/meu-streaming'
+chmod 755 '${destino.path}'/*
+""");
+        await Process.run('chmod', ['755', '${d.path}/instalar.sh']);
+        final f = File('${tmp.path}/s$v.tar.gz');
+        await Process.run('tar', ['-czf', f.path, '-C', d.parent.path, 'meu-streaming-servidor']);
+        return f;
+      }
+
+      final s = InstaladorLinux(
+          raiz: Directory('${tmp.path}/dados'), atalhos: false, casa: tmp.path, servidor: ServidorLinux(caminhos: ['${destino.path}/servidor']));
+      AppInfo srv(String v) => app(v, id: idDoServidor);
+      expect(await s.instalada(srv('1.0')), isNull);
+      expect(await s.podeSozinho(srv('1.0')), isFalse);
+      await s.instalar(srv('1.0'), await pacote('1.0'));
+      expect(await s.instalada(srv('1.0')), '1.0');
+      expect(File('${tmp.path}/teve-terminal').existsSync(), isTrue);
+
+      expect(await s.podeSozinho(srv('1.1')), isTrue);
+      await s.instalar(srv('1.1'), await pacote('1.1'));
+      expect(await s.instalada(srv('1.1')), '1.1');
+      expect(File('${tmp.path}/teve-terminal').existsSync(), isFalse);
+
+      await expectLater(s.instalar(srv('1.2'), await pacote('1.2', codigo: 1)),
+          throwsA(isA<Aviso>().having((a) => a.texto, 'texto', contains('disco cheio'))));
+      await s.abrir(srv('1.1'));
+      await Process.run('pkill', ['-f', 'rodar.sh']);
+    }, skip: Platform.environment['DISPLAY'] == null ? 'precisa de tela' : false);
   }, skip: Platform.isLinux ? false : 'só no Linux');
 }

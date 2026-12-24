@@ -48,6 +48,7 @@ class AppInfo {
   /// Opcionais: sem eles, o launcher descobre sozinho ao instalar.
   final String executavel, pacote;
   final Versao? windows, linux, android;
+  bool get ehServidor => id == idDoServidor;
   const AppInfo({
     required this.id,
     required this.nome,
@@ -75,6 +76,19 @@ class _Achado {
     windows = maior(windows, _arquivo(arquivos, versao, repo, '.zip', evitar: RegExp('linux|macos|servidor')));
     linux = maior(linux, _arquivo(arquivos, versao, repo, '.tar.gz', exigir: 'linux', evitar: RegExp('servidor|arm|aarch')));
     android = maior(android, _arquivo(arquivos, versao, repo, '.apk'));
+  }
+}
+
+final _pacoteDoServidor = RegExp(r'servidor-linux-(\d+(?:\.\d+){0,3})\.tar\.gz$', caseSensitive: false);
+
+/// O servidor pode estar em uma Release dele ou junto com o app; a versão que
+/// vale é a do nome do arquivo.
+void _somarServidor(_Achado servidor, List<dynamic> arquivos, String repo) {
+  for (final a in arquivos) {
+    final versao = a is Map ? _pacoteDoServidor.firstMatch('${a['name']}')?.group(1) : null;
+    if (versao == null) continue;
+    final v = _arquivo([a], versao, repo, '.tar.gz');
+    if (v != null && (servidor.linux == null || comparar(versao, servidor.linux!.versao) > 0)) servidor.linux = v;
   }
 }
 
@@ -128,9 +142,11 @@ List<AppInfo> montarCatalogo(String releases, String detalhes, {Map<String, Stri
   final d = jsonDecode(detalhes);
   if (d is! Map || d['apps'] is! List) throw const FormatException('Catálogo inválido');
 
-  final achados = <String, _Achado>{};
+  final achados = <String, _Achado>{}, servidor = _Achado('My Streaming Servidor');
   for (final (nome, versao, arquivos) in _prontas(releases)) {
+    _somarServidor(servidor, arquivos, repositorio);
     final id = idDoNome(nome);
+    if (id == idDoServidor) continue;
     if (_id.hasMatch(id)) achados.putIfAbsent(id, () => _Achado(nome)).somar(arquivos, versao, repositorio);
   }
 
@@ -144,6 +160,7 @@ List<AppInfo> montarCatalogo(String releases, String detalhes, {Map<String, Stri
     if (repo != null && doApp != null) {
       for (final (_, versao, arquivos) in _prontas(doApp)) {
         a.somar(arquivos, versao, repo);
+        _somarServidor(servidor, arquivos, repo);
       }
     }
     final cor = '${j['cor'] ?? ''}', icone = '${j['icone'] ?? ''}', exe = '${j['executavel'] ?? ''}', pacote = '${j['pacote'] ?? ''}';
@@ -160,6 +177,19 @@ List<AppInfo> montarCatalogo(String releases, String detalhes, {Map<String, Stri
       linux: a.linux,
       android: a.android,
     ));
+  }
+  if (servidor.linux != null) {
+    final i = lista.indexWhere((a) => a.id == 'my-streaming'), app = i < 0 ? null : lista[i];
+    lista.insert(
+        i + 1,
+        AppInfo(
+          id: idDoServidor,
+          nome: servidor.nome,
+          descricao: 'Mostra no app os filmes guardados neste computador.',
+          icone: app?.icone ?? '',
+          cor: app?.cor ?? 0xFF5B6B7C,
+          linux: servidor.linux,
+        ));
   }
   // App publicado que ainda não está no apps.json aparece mesmo assim.
   for (final MapEntry(key: id, value: a) in achados.entries) {

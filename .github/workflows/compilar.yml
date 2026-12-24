@@ -130,7 +130,7 @@ jobs:
     container: debian:12
     env: { DEBIAN_FRONTEND: noninteractive }
     steps:
-      - run: apt-get update -q && apt-get install -yq --no-install-recommends ca-certificates git curl xz-utils unzip procps clang cmake ninja-build pkg-config libgtk-3-dev libgles2
+      - run: apt-get update -q && apt-get install -yq --no-install-recommends ca-certificates git curl xz-utils unzip procps clang cmake ninja-build pkg-config libgtk-3-dev libgles2 xvfb xauth rxvt-unicode
       - uses: actions/checkout@v4
       - name: Baixar o Flutter
         run: |
@@ -138,7 +138,7 @@ jobs:
           git config --global --add safe.directory '*'
           echo /opt/flutter/bin >> "$GITHUB_PATH"
       - run: flutter pub get
-      - run: flutter test
+      - run: xvfb-run -a flutter test
       - run: flutter build linux --release
       - name: Empacotar
         run: |
@@ -157,9 +157,15 @@ jobs:
     container: debian:12
     env: { DEBIAN_FRONTEND: noninteractive, HOME: /root }
     steps:
-      - run: apt-get update -q && apt-get install -yq --no-install-recommends ca-certificates procps libgtk-3-0 libgl1 libegl1 libgl1-mesa-dri fonts-dejavu-core xvfb xauth imagemagick
+      - run: apt-get update -q && apt-get install -yq --no-install-recommends ca-certificates procps libgtk-3-0 libgl1 libegl1 libgl1-mesa-dri fonts-dejavu-core curl xvfb xauth imagemagick
       - uses: actions/download-artifact@v4
         with: { name: linux }
+      - name: Conferir o pacote publicado do servidor
+        if: github.ref_name == 'teste'
+        run: |
+          curl -fsSL https://github.com/rafavini03-rgb/addes-launcher/releases/download/my-streaming-servidor-1.1.0/MeuStreaming-Servidor-Linux-1.1.0.tar.gz | tar -xz -C /tmp
+          echo "REAL versao: $(/tmp/meu-streaming-servidor/servidor versao)"
+          MS_DATA=/tmp/x /tmp/meu-streaming-servidor/servidor status | sed 's/^/REAL /' || true
       - name: Conferir se ele se instala, abre e troca a si mesmo
         run: |
           mkdir -p /root/Desktop
