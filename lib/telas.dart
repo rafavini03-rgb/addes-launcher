@@ -188,7 +188,9 @@ class LinhaDoApp extends StatelessWidget {
       child: Column(children: [
         Padding(
           padding: const EdgeInsets.all(16),
-          child: Wrap(
+          child: SizedBox(
+            width: double.infinity,
+            child: Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 16,
@@ -225,7 +227,7 @@ class LinhaDoApp extends StatelessWidget {
                     ),
                 ]),
             ],
-          ),
+          )),
         ),
         if (s == Situacao.baixando || s == Situacao.instalando)
           LinearProgressIndicator(value: s == Situacao.baixando ? loja.progresso(app) : null, minHeight: 4, color: destaque, backgroundColor: painelAlto),
