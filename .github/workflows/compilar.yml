@@ -160,12 +160,6 @@ jobs:
       - run: apt-get update -q && apt-get install -yq --no-install-recommends ca-certificates procps libgtk-3-0 libgl1 libegl1 libgl1-mesa-dri fonts-dejavu-core curl xvfb xauth imagemagick
       - uses: actions/download-artifact@v4
         with: { name: linux }
-      - name: Conferir o pacote publicado do servidor
-        if: github.ref_name == 'teste'
-        run: |
-          curl -fsSL https://github.com/rafavini03-rgb/addes-launcher/releases/download/my-streaming-servidor-1.1.0/MeuStreaming-Servidor-Linux-1.1.0.tar.gz | tar -xz -C /tmp
-          echo "REAL versao: $(/tmp/meu-streaming-servidor/servidor versao)"
-          MS_DATA=/tmp/x /tmp/meu-streaming-servidor/servidor status | sed 's/^/REAL /' || true
       - name: Conferir se ele se instala, abre e troca a si mesmo
         run: |
           mkdir -p /root/Desktop
@@ -195,11 +189,12 @@ jobs:
           export DISPLAY=:9
           pgrep Xvfb >/dev/null || { Xvfb :9 -screen 0 1100x720x24 & sleep 2; }
           pids() { for k in 1 2 3 4; do pgrep -x AddesLauncher | tr '\n' ' '; echo; sleep 2; done | sort -u; }
-          curl -fsSL https://github.com/rafavini03-rgb/addes-launcher/releases/download/addes-launcher-1.2.0/AddesLauncher-Linux-1.2.0.tar.gz | tar -xz -C /tmp/velha
-          /tmp/velha/AddesLauncher/AddesLauncher >/dev/null 2>&1 || true
-          sleep 6; echo "PUPPY 1.2.0, processos vistos:"; pids | sed 's/^/PUPPY /'
-          mv /mnt/sda1/addes-launcher /mnt/sda1/guardada; sleep 2; pkill -x AddesLauncher || true; sleep 2; pkill -9 -x AddesLauncher || true
-          rm -rf /mnt/sda1/addes-launcher; mv /mnt/sda1/guardada /mnt/sda1/addes-launcher
+          if curl -fsSL https://github.com/rafavini03-rgb/addes-launcher/releases/download/addes-launcher-1.2.0/AddesLauncher-Linux-1.2.0.tar.gz | tar -xz -C /tmp/velha; then
+            /tmp/velha/AddesLauncher/AddesLauncher >/dev/null 2>&1 || true
+            sleep 6; echo "PUPPY 1.2.0, processos vistos:"; pids | sed 's/^/PUPPY /'
+            mv /mnt/sda1/addes-launcher /mnt/sda1/guardada; sleep 2; pkill -x AddesLauncher || true; sleep 2; pkill -9 -x AddesLauncher || true
+            rm -rf /mnt/sda1/addes-launcher; mv /mnt/sda1/guardada /mnt/sda1/addes-launcher
+          fi
           ./AddesLauncher/AddesLauncher >/dev/null 2>&1
           sleep 12; v=$(pids); echo "PUPPY nova, processos vistos: $v"
           [ "$(echo $v | wc -w)" = 1 ] || { echo "::error::O launcher não ficou aberto com um processo só"; exit 1; }
