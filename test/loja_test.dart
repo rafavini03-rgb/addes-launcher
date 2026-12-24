@@ -256,6 +256,9 @@ void main() {
     test('instala, atualiza, protege app aberto, cria atalho e desinstala', () async {
       final casa = Directory('${tmp.path}/casa do João')..createSync();
       Directory('${casa.path}/Desktop').createSync();
+      // Como no Puppy: o endereço usado é um atalho para o disco de verdade.
+      Directory('${tmp.path}/sda1').createSync();
+      Link('${casa.path}/dados').createSync('${tmp.path}/sda1');
       final s = InstaladorLinux(raiz: Directory('${casa.path}/dados'), casa: casa.path);
       await s.preparar();
       await s.instalar(app('1.0'), await pacote('v1', 'um'));

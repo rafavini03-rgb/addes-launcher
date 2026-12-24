@@ -8,12 +8,14 @@ import 'instalador_pc.dart';
 import 'loja.dart';
 import 'telas.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   final sistema = Instalador.doSistema();
   if (sistema is InstaladorPc && kReleaseMode) {
     await sistema.preparar();
-    if (await sistema.instalarASiMesmo(File(Platform.resolvedExecutable))) exit(0);
+    // Quem já foi aberto por outra cópia nunca abre mais uma: evita um ciclo.
+    if (!args.contains(jaInstalado) && await sistema.instalarASiMesmo(File(Platform.resolvedExecutable))) exit(0);
+    await sistema.anotarVersao(File(Platform.resolvedExecutable));
     if (await sistema.launcherPronto() != null) {
       await sistema.trocarLauncher();
       exit(0);

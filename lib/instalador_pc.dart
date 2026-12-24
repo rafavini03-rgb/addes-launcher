@@ -7,6 +7,9 @@ import 'config.dart';
 import 'instalador.dart';
 import 'servidor_linux.dart';
 
+/// Aviso que o launcher recebe ao ser aberto pela cópia que o instalou.
+const jaInstalado = '--instalado';
+
 /// O que Windows e Linux têm em comum. Cada app fica em <raiz>/apps/<id>. A
 /// versão nova é montada ao lado e trocada de uma vez; se algo falhar, a
 /// antiga volta.
@@ -176,22 +179,54 @@ abstract class InstaladorPc extends Instalador {
   /// mesmo para o lugar definitivo e abre de lá. Devolve true se deve fechar.
   Future<bool> instalarASiMesmo(File exe) async {
     // Pacote: <pasta>\AddesLauncher\AddesLauncher.exe, igual ao caminho no pacote.
-    final origem = exe.parent;
     final destino = Directory('${pastaDoLauncher.path}${_s}AddesLauncher');
-    if (origem.path.toLowerCase() == destino.path.toLowerCase()) return false;
-    final alvo = File('${destino.path}$_s$_nomeExe');
+    final alvo = File('${destino.path}${_s}$_nomeExe');
+    if (await _mesmaPasta(exe.parent, destino)) return false;
     try {
-      // Já instalado: abrir o zip antigo de novo não pode voltar a versão.
-      if (!await alvo.exists()) {
-        await _copiar(origem, destino);
-        if (exe.path.split(_s).last != _nomeExe) await exe.copy(alvo.path);
+      // Abrir um pacote antigo não volta a versão; um mais novo substitui.
+      final tem = (await _ler(_versaoInstalada))?['versao'];
+      if (!await alvo.exists() || tem is! String || comparar(versaoDoLauncher, tem) > 0) {
+        final velha = Directory('${pastaDoLauncher.path}.velho');
+        if (await velha.exists()) await velha.delete(recursive: true);
+        final tinha = await pastaDoLauncher.exists();
+        if (tinha) await pastaDoLauncher.rename(velha.path);
+        try {
+          await _copiar(exe.parent, destino);
+          if (exe.path.split(_s).last != _nomeExe) await exe.copy(alvo.path);
+        } on IOException {
+          if (await pastaDoLauncher.exists()) await pastaDoLauncher.delete(recursive: true);
+          if (tinha) await velha.rename(pastaDoLauncher.path);
+          rethrow;
+        }
+        await _versaoInstalada.writeAsString(jsonEncode({'versao': versaoDoLauncher}));
+        if (tinha) await velha.delete(recursive: true).catchError((Object _) => velha);
         if (atalhos) await _atalho(idDoLauncher, 'Addes Launcher', alvo.path, area: true);
       }
-      await Process.start(alvo.path, const [], workingDirectory: destino.path, mode: ProcessStartMode.detached);
+      await Process.start(alvo.path, const [jaInstalado], workingDirectory: destino.path, mode: ProcessStartMode.detached);
       return true;
     } on IOException {
       return false; // continua rodando de onde está
     }
+  }
+
+  File get _versaoInstalada => File('${raiz.path}${_s}launcher.versao.json');
+
+  /// Guarda a versão quando quem está aberto é a cópia instalada.
+  Future<void> anotarVersao(File exe) async {
+    try {
+      if (await _mesmaPasta(exe.parent, Directory('${pastaDoLauncher.path}${_s}AddesLauncher'))) {
+        await _versaoInstalada.writeAsString(jsonEncode({'versao': versaoDoLauncher}));
+      }
+    } on IOException {
+      // Só serve para comparar versões depois.
+    }
+  }
+
+  /// Compara os endereços reais: no Puppy, /mnt/home é um atalho para o disco.
+  static Future<bool> _mesmaPasta(Directory a, Directory b) async {
+    if (!await a.exists() || !await b.exists()) return false;
+    return await FileSystemEntity.identical(a.path, b.path) ||
+        (await a.resolveSymbolicLinks()).toLowerCase() == (await b.resolveSymbolicLinks()).toLowerCase();
   }
 
   static Future<void> _copiar(Directory de, Directory para) async {
@@ -377,10 +412,12 @@ class InstaladorLinux extends InstaladorPc {
   /// O Linux deixa trocar a pasta de um app aberto, e ele quebraria no meio.
   @override
   Future<bool> _emUso(Directory d) async {
+    if (!await d.exists()) return false;
+    final real = await d.resolveSymbolicLinks(); // /proc mostra o endereço real
     await for (final p in Directory('/proc').list(followLinks: false)) {
       if (int.tryParse(p.path.split('/').last) == null) continue;
       try {
-        if ((await Link('${p.path}/exe').target()).startsWith('${d.path}/')) return true;
+        if ((await Link('${p.path}/exe').target()).startsWith('$real/')) return true;
       } on FileSystemException {
         // Processo do sistema ou que acabou de fechar.
       }

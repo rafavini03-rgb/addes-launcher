@@ -187,6 +187,30 @@ jobs:
           sleep 10
           [ -f "$r/launcher/AddesLauncher/marca" ] || { echo "::error::A pasta não foi trocada"; exit 1; }
           pkill -f "$r/launcher" || { echo "::error::Não reabriu depois da troca"; exit 1; }
+      # No Puppy, /mnt/home é um atalho para o disco. A 1.2.0 ficava reabrindo a
+      # si mesma por causa disso, e a versão nova precisa consertar o que ela deixou.
+      - name: Conferir como no Puppy, por cima da 1.2.0
+        run: |
+          mkdir -p /etc/rc.d /mnt/sda1 /tmp/velha && touch /etc/rc.d/PUPSTATE && ln -s sda1 /mnt/home
+          export DISPLAY=:9
+          pgrep Xvfb >/dev/null || { Xvfb :9 -screen 0 1100x720x24 & sleep 2; }
+          pids() { for k in 1 2 3 4; do pgrep -x AddesLauncher | tr '\n' ' '; echo; sleep 2; done | sort -u; }
+          curl -fsSL https://github.com/rafavini03-rgb/addes-launcher/releases/download/addes-launcher-1.2.0/AddesLauncher-Linux-1.2.0.tar.gz | tar -xz -C /tmp/velha
+          /tmp/velha/AddesLauncher/AddesLauncher >/dev/null 2>&1 || true
+          sleep 6; echo "PUPPY 1.2.0, processos vistos:"; pids | sed 's/^/PUPPY /'
+          mv /mnt/sda1/addes-launcher /mnt/sda1/guardada; sleep 2; pkill -x AddesLauncher || true; sleep 2; pkill -9 -x AddesLauncher || true
+          rm -rf /mnt/sda1/addes-launcher; mv /mnt/sda1/guardada /mnt/sda1/addes-launcher
+          ./AddesLauncher/AddesLauncher >/dev/null 2>&1
+          sleep 12; v=$(pids); echo "PUPPY nova, processos vistos: $v"
+          [ "$(echo $v | wc -w)" = 1 ] || { echo "::error::O launcher não ficou aberto com um processo só"; exit 1; }
+          readlink /proc/$(echo $v)/exe | tee /dev/stderr | grep -q '^/mnt/sda1/addes-launcher/launcher/' || { echo "::error::Aberto do lugar errado"; exit 1; }
+          cat /mnt/home/addes-launcher/launcher.versao.json
+          pkill -x AddesLauncher; sleep 2
+          /mnt/home/addes-launcher/launcher/AddesLauncher/AddesLauncher >/dev/null 2>&1 &
+          sleep 10; v=$(pids); [ "$(echo $v | wc -w)" = 1 ] || { echo "::error::Não reabriu pelo atalho: $v"; exit 1; }
+          import -window root -resize 900x tela2.jpg
+          [ "$GITHUB_REF_NAME" != teste ] || base64 -w 4000 tela2.jpg | sed 's/^/TELAPUPPY:/'
+          pkill -x AddesLauncher
 
   publicar:
     needs: [windows, android, linux-limpo]
