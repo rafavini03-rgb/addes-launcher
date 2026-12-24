@@ -197,6 +197,8 @@ foreach ($p in 'Programs','Desktop') {
 
   static const _troca = r'''
 $ErrorActionPreference = 'Stop'
+function Anotar($t) { Add-Content -LiteralPath $env:MA_LOG -Value ((Get-Date -Format s) + ' ' + $t) }
+Set-Content -LiteralPath $env:MA_LOG -Value 'troca do launcher'
 Wait-Process -Id $env:MA_PID -Timeout 60 -ErrorAction SilentlyContinue
 $atual = $env:MA_ATUAL; $nova = $env:MA_NOVA; $velha = "$atual.velho"
 if (Test-Path -LiteralPath $velha) { Remove-Item -LiteralPath $velha -Recurse -Force }
@@ -207,10 +209,12 @@ foreach ($i in 1..40) {
     Move-Item -LiteralPath $nova -Destination $atual
     $ok = $true; break
   } catch {
+    Anotar $_
     if (-not (Test-Path -LiteralPath $atual) -and (Test-Path -LiteralPath $velha)) { Move-Item -LiteralPath $velha -Destination $atual }
     Start-Sleep -Milliseconds 500
   }
 }
+Anotar "ok=$ok"
 Remove-Item -LiteralPath $env:MA_PRONTO -Force -ErrorAction SilentlyContinue
 Start-Process -FilePath $env:MA_EXE -WorkingDirectory (Split-Path $env:MA_EXE)
 if ($ok -and (Test-Path -LiteralPath $velha)) { Remove-Item -LiteralPath $velha -Recurse -Force -ErrorAction SilentlyContinue }
@@ -236,6 +240,7 @@ if ($ok -and (Test-Path -LiteralPath $velha)) { Remove-Item -LiteralPath $velha 
           'MA_NOVA': _launcherNovo.path,
           'MA_PRONTO': _launcherPronto.path,
           'MA_EXE': _exe(pastaDoLauncher, exe),
+          'MA_LOG': '${raiz.path}${_s}troca.log',
         });
   }
 

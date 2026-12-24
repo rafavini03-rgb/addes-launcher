@@ -210,11 +210,8 @@ class LinhaDoApp extends StatelessWidget {
                 ]),
               ),
               if (!parado)
-                Row(mainAxisSize: MainAxisSize.min, children: [
-                  if (s == Situacao.atualizar) ...[
-                    OutlinedButton(onPressed: () => loja.abrir(app), child: const Text('Abrir')),
-                    const SizedBox(width: 8),
-                  ],
+                Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  if (s == Situacao.atualizar) OutlinedButton(onPressed: () => loja.abrir(app), child: const Text('Abrir')),
                   switch (s) {
                     Situacao.instalar => FilledButton(onPressed: () => _pedir(), child: const Text('Instalar')),
                     Situacao.atualizar => FilledButton(onPressed: () => _pedir(), child: const Text('Atualizar')),

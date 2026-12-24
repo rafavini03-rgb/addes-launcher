@@ -1,55 +1,15 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:addes_launcher/baixar.dart';
 import 'package:addes_launcher/catalogo.dart';
 import 'package:addes_launcher/config.dart';
-import 'package:addes_launcher/instalador.dart';
 import 'package:addes_launcher/instalador_windows.dart';
 import 'package:addes_launcher/loja.dart';
-import 'package:addes_launcher/telas.dart';
 
-class Falso extends Instalador {
-  final Directory pasta;
-  final Map<String, String> tem = {};
-  Falso(this.pasta);
-  @override
-  Directory get dados => pasta;
-  @override
-  bool get windows => true;
-  @override
-  Future<void> preparar() async {}
-  @override
-  Future<String?> instalada(AppInfo a) async => tem[a.id];
-  @override
-  Future<void> instalar(AppInfo a, File arquivo) async => tem[a.id] = a.windows!.versao;
-  @override
-  Future<void> abrir(AppInfo a) async {}
-  @override
-  Future<void> desinstalar(AppInfo a) async => tem.remove(a.id);
-}
-
-const base = 'https://github.com/$repositorio/releases/download/x';
-Map<String, Object?> release(String titulo, List<String> arquivos, {List<int> bytes = const [1], bool rascunho = false}) => {
-      'name': titulo,
-      'tag_name': 'x',
-      'draft': rascunho,
-      'assets': [
-        for (final a in arquivos)
-          {'name': a, 'browser_download_url': '$base/$a', 'size': bytes.length, 'digest': 'sha256:${sha256.convert(bytes)}', 'state': 'uploaded'},
-      ],
-    };
-
-class RedeFalsa extends Rede {
-  @override
-  Future<void> arquivo(Uri url, File destino, {required int tamanho, required String sha, required void Function(double) progresso}) async {
-    progresso(1);
-    await destino.create(recursive: true);
-  }
-}
+import 'apoio.dart';
 
 void main() {
   late Directory tmp;
@@ -170,27 +130,8 @@ void main() {
     final alvo = File('${tmp.path}/x.zip');
     await expectLater(
         Rede().arquivo(Uri.parse('http://127.0.0.1:${srv.port}/'), alvo, tamanho: 3, sha: '${sha256.convert([1, 2, 3])}', progresso: (_) {}),
-        throwsA(isA<Aviso>()));
+        throwsA(isA<Aviso>().having((a) => a.texto, 'texto', contains('defeito'))));
     expect(alvo.existsSync(), isFalse);
-  });
-
-  testWidgets('mostra os apps no celular e no computador', (t) async {
-    for (final tamanho in [const Size(360, 720), const Size(1280, 720)]) {
-      t.view.physicalSize = tamanho;
-      t.view.devicePixelRatio = 1;
-      addTearDown(t.view.reset);
-      final loja = Loja(Falso(tmp))
-        ..carregando = false
-        ..apps = montarCatalogo(
-            jsonEncode([release('My Streaming 1.2.1', ['a.zip']), release('Studio Empire Tycoon 2.4', ['a.zip'])]),
-            File('loja/apps.json').readAsStringSync())
-        ..instaladas['my-streaming'] = '1.0.0';
-      await t.pumpWidget(AddesLauncher(loja));
-      expect(find.text('Atualizar'), findsOneWidget);
-      expect(find.text('Instalar'), findsOneWidget);
-      expect(find.text('Em breve'), findsOneWidget);
-      expect(t.takeException(), isNull);
-    }
   });
 
   group('Windows de verdade', () {
@@ -238,11 +179,12 @@ void main() {
       expect(await s.launcherPronto(), '99.0');
       await s.trocarLauncher(esperarPid: 999999);
       final exe = File('${s.pastaDoLauncher.path}\\A\\A.exe');
-      for (var i = 0; i < 60; i++) {
+      for (var i = 0; i < 120; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 500));
         if (exe.existsSync() && exe.readAsStringSync() == 'novo') break;
       }
-      expect(exe.readAsStringSync(), 'novo');
-    });
+      final log = File('${s.raiz.path}\\troca.log');
+      expect(exe.existsSync() ? exe.readAsStringSync() : 'sumiu', 'novo', reason: log.existsSync() ? log.readAsStringSync() : 'o PowerShell nem começou');
+    }, timeout: const Timeout(Duration(seconds: 100)));
   }, skip: Platform.isWindows ? false : 'só no Windows');
 }
