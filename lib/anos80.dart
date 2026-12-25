@@ -380,17 +380,24 @@ class CidadePintor extends CustomPainter {
     canvas.save();
     canvas.clipRect(Offset.zero & t);
 
-    canvas.drawRect(
-        Rect.fromLTWH(0, 0, w, chao),
-        Paint()
-          ..shader = ui.Gradient.linear(Offset.zero, Offset(0, chao), const [_noite, _violeta, Color(0xFF8A2A4F), _poluicao], const [0, .5, .8, 1]));
+    // Degradês de várias cores saem com cortes em algumas placas de vídeo;
+    // em trechos de duas cores, saem certos em todas.
+    void degrade(double y0, double y1, List<Color> cores) {
+      final passo = (y1 - y0) / (cores.length - 1);
+      for (var i = 0; i < cores.length - 1; i++) {
+        final a = y0 + passo * i, b = a + passo;
+        canvas.drawRect(Rect.fromLTRB(0, a, w, b + .5), Paint()..shader = ui.Gradient.linear(Offset(0, a), Offset(0, b), [cores[i], cores[i + 1]]));
+      }
+    }
+
+    degrade(0, chao, const [_noite, Color(0xFF170A33), _violeta, Color(0xFF6B2150), Color(0xFFB8454C), _poluicao]);
 
     // Sol cortado em faixas.
     final sol = Offset(w * .72, chao - 150 * u), r = 150 * u;
     // Degradê no lugar de desfoque: fica igual em qualquer placa de vídeo.
     canvas.drawCircle(sol, r * 2,
-        Paint()..shader = ui.Gradient.radial(sol, r * 2, [_magenta.withValues(alpha: .6), _magenta.withValues(alpha: .45), _magenta.withValues(alpha: 0)], const [0, .5, 1]));
-    final luz = Paint()..shader = ui.Gradient.linear(sol - Offset(0, r), sol + Offset(0, r), const [Color(0xFFFFD98A), Color(0xFFFF7A59), _magenta], const [0, .5, 1]);
+        Paint()..shader = ui.Gradient.radial(sol, r * 2, [_magenta.withValues(alpha: .75), _magenta.withValues(alpha: 0)]));
+    final luz = Paint()..shader = ui.Gradient.linear(sol - Offset(0, r), sol + Offset(0, r), const [Color(0xFFFFDE94), _magenta]);
     var y = sol.dy - r, faixa = r * .95, corte = 3 * u;
     while (y < sol.dy + r) {
       canvas.save();
@@ -486,7 +493,7 @@ class CidadePintor extends CustomPainter {
 
     // Rua molhada: malha em perspectiva e reflexo dos letreiros.
     final rua = Rect.fromLTRB(0, chao, w, h);
-    canvas.drawRect(rua, Paint()..shader = ui.Gradient.linear(Offset(0, chao), Offset(0, h), const [Color(0xFF4A1846), Color(0xFF150A2C), _noite], const [0, .35, 1]));
+    degrade(chao, h, const [Color(0xFF4A1846), Color(0xFF1B0C33), Color(0xFF0E0722), _noite]);
     canvas.save();
     canvas.clipRect(rua);
     for (final (x, cor) in [...reflexos, (sol.dx, _poluicao)]) {
