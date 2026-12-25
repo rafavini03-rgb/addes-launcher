@@ -1,0 +1,29 @@
+# Só no ramo de teste: abre a versão publicada com os designs deste ramo.
+name: Foto
+on: { push: { branches: [teste] } }
+jobs:
+  foto:
+    runs-on: ubuntu-latest
+    container: debian:12
+    env: { DEBIAN_FRONTEND: noninteractive, HOME: /root, DISPLAY: ':9', GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - run: apt-get update -q && apt-get install -yq --no-install-recommends ca-certificates procps libgtk-3-0 libgl1 libegl1 libgl1-mesa-dri fonts-dejavu-core curl xvfb xauth imagemagick xdotool jq
+      - uses: actions/checkout@v4
+      - run: |
+          Xvfb :9 -screen 0 1290x740x24 & sleep 2
+          g=https://github.com/rafavini03-rgb/addes-launcher/releases/download/addes-launcher-1.4.0/AddesLauncher-Linux-1.4.0.tar.gz
+          r=/root/.local/share/addes-launcher; mkdir -p $r/launcher $r/designs $r/apps/my-streaming
+          curl -fsSL $g | tar -xz -C $r/launcher
+          pegar() { curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$1/releases?per_page=100"; }
+          pegar rafavini03-rgb/addes-launcher > /tmp/r.json; pegar rafavini03-rgb/my_streaming > /tmp/s.json
+          jq -n --rawfile r /tmp/r.json --rawfile d loja/apps.json --rawfile s /tmp/s.json '{releases:$r,detalhes:$d,dosApps:{"rafavini03-rgb/my_streaming":$s}}' > $r/catalogo.json
+          cp loja/designs.json $r/designs.json; echo '{"design":"pixel","automatico":false}' > $r/ajustes.json
+          for k in imagem fonte; do
+            jq -r ".designs[]|select(.id==\"pixel\").$k|\"\(.arquivo) \(.sha256)\"" loja/designs.json | while read a s; do
+              echo "$s  loja/designs/$a" | sha256sum -c; cp "loja/designs/$a" "$r/designs/$s.${a##*.}"; done; done
+          cp /bin/true $r/apps/my-streaming/app; echo '{"versao":"1.3.0","executavel":"app"}' > $r/apps/my-streaming.json
+          # O ramo principal ainda não tem o design: vale o que está guardado.
+          echo '127.0.0.1 raw.githubusercontent.com' >> /etc/hosts
+          $r/launcher/AddesLauncher/AddesLauncher >/dev/null 2>&1 & sleep 12
+          foto() { import -window root "$1.jpg"; base64 -w 4000 "$1.jpg" | sed "s/^/TELA$1:/"; }
+          foto PC; j=$(xdotool search --onlyvisible --name 'Addes Launcher' | tail -1); xdotool windowsize "$j" 400 730; sleep 3; foto CEL

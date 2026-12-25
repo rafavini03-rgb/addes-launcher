@@ -72,7 +72,7 @@ void main() {
 
   testWidgets('em todos os designs: abas, abrir e nada fora do lugar', (t) async {
     addTearDown(t.view.reset);
-    for (final id in ['padrao', 'anos80', 'anos2010']) {
+    for (final id in ['padrao', 'anos80', 'anos2010', 'pixel']) {
       for (final tamanho in [const Size(320, 1700), const Size(360, 1700), const Size(1280, 1100)]) {
         t.view.physicalSize = tamanho;
         t.view.devicePixelRatio = 1;
