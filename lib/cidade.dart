@@ -20,9 +20,12 @@ Offset _centroDoSol(Size t, double chao, double u) => Offset(t.width * .72, chao
 /// Sol cortado em faixas. [pulso] vai de 0 a 1.
 void _pintarSol(Canvas canvas, Offset sol, double r, double pulso) {
   final alcance = r * (1.75 + .55 * pulso);
-  // Degradê no lugar de desfoque: fica igual em qualquer placa de vídeo.
-  canvas.drawCircle(sol, alcance,
-      Paint()..shader = ui.Gradient.radial(sol, alcance, [_magenta.withValues(alpha: .5 + .5 * pulso), _magenta.withValues(alpha: 0)]));
+  // Círculos somados no lugar de degradê ou desfoque: a borda some aos poucos
+  // em qualquer placa de vídeo.
+  final brilho = Paint()..color = _magenta.withValues(alpha: .034 + .03 * pulso);
+  for (var i = 0; i < 22; i++) {
+    canvas.drawCircle(sol, r * .9 + (alcance - r * .9) * i / 21, brilho);
+  }
   final luz = Paint()
     ..shader = ui.Gradient.linear(sol - Offset(0, r), sol + Offset(0, r),
         [Color.lerp(const Color(0xFFFFD27A), const Color(0xFFFFF3CF), pulso)!, Color.lerp(_magenta, const Color(0xFFFF7FB4), pulso)!]);
@@ -100,7 +103,7 @@ class _CidadeState extends State<Cidade> {
         }
         if (!widget.animada) return RawImage(image: _camadas.single, fit: BoxFit.fill, width: tela.width, height: tela.height);
         return Relogio(
-          fps: 40,
+          fps: 30,
           builder: (_, tempo) => RepaintBoundary(child: CustomPaint(size: tela, painter: _CidadeViva(_camadas, tempo))),
         );
       });

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -10,36 +11,68 @@ import 'estilo.dart';
 
 /// Conta os segundos de uma animação. Só anda com o launcher em uso: atrás de
 /// um jogo ou com a tela apagada, para, e não gasta processador nem bateria.
+///
+/// Usa um Timer, e não um Ticker, porque o Ticker redesenha a tela inteira 60
+/// vezes por segundo mesmo quando nada mudou.
 class Relogio extends StatefulWidget {
   final double fps;
   final Widget Function(BuildContext, ValueListenable<double>) builder;
   const Relogio({super.key, required this.fps, required this.builder});
+
+  /// Este aparelho não dá conta: sem placa de vídeo, cada quadro sai do
+  /// processador. O cenário fica parado até o launcher ser aberto de novo.
+  static final pesado = ValueNotifier(false);
+
+  /// Quanto um quadro pode demorar para ser desenhado, em média.
+  static const limite = Duration(milliseconds: 20);
+
   @override
   State<Relogio> createState() => _RelogioState();
 }
 
-class _RelogioState extends State<Relogio> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+class _RelogioState extends State<Relogio> with WidgetsBindingObserver {
   final _tempo = ValueNotifier<double>(0);
-  late final Ticker _ticker = createTicker(_andar);
-  Duration _antes = Duration.zero;
-  double _sobra = 0;
+  final _cronometro = Stopwatch();
+  Timer? _timer;
+  double _antes = 0;
+  int _quadros = 0;
+  Duration _gasto = Duration.zero;
 
-  void _andar(Duration agora) {
+  void _andar() {
     // Depois de um engasgo, continua de onde estava em vez de saltar.
-    _sobra += math.min((agora - _antes).inMicroseconds / 1e6, .25);
+    final agora = _cronometro.elapsedMicroseconds / 1e6;
+    _tempo.value += math.min(agora - _antes, .25);
     _antes = agora;
-    if (_sobra < 1 / widget.fps - .002) return;
-    _tempo.value += _sobra;
-    _sobra = 0;
+  }
+
+  void _medir(List<FrameTiming> lista) {
+    if (_timer == null) return;
+    for (final f in lista) {
+      // Os primeiros quadros montam a tela e não servem de medida.
+      if (++_quadros > 12) _gasto += f.rasterDuration + f.buildDuration;
+    }
+    if (_quadros < 42) return;
+    if (_gasto > Relogio.limite * (_quadros - 12)) {
+      Relogio.pesado.value = true;
+      _parar();
+    }
+    _quadros = 12;
+    _gasto = Duration.zero;
+  }
+
+  void _parar() {
+    _timer?.cancel();
+    _timer = null;
+    _cronometro.stop();
   }
 
   void _conferir(AppLifecycleState? s) {
-    final emUso = s == null || s == AppLifecycleState.resumed;
-    if (emUso && !_ticker.isActive) {
-      _antes = Duration.zero;
-      _ticker.start();
-    } else if (!emUso && _ticker.isActive) {
-      _ticker.stop();
+    if ((s == null || s == AppLifecycleState.resumed) && !Relogio.pesado.value) {
+      if (_timer != null) return;
+      _cronometro.start();
+      _timer = Timer.periodic(Duration(microseconds: (1e6 / widget.fps).round()), (_) => _andar());
+    } else {
+      _parar();
     }
   }
 
@@ -47,6 +80,7 @@ class _RelogioState extends State<Relogio> with SingleTickerProviderStateMixin, 
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    SchedulerBinding.instance.addTimingsCallback(_medir);
     _conferir(WidgetsBinding.instance.lifecycleState);
   }
 
@@ -55,8 +89,9 @@ class _RelogioState extends State<Relogio> with SingleTickerProviderStateMixin, 
 
   @override
   void dispose() {
+    SchedulerBinding.instance.removeTimingsCallback(_medir);
     WidgetsBinding.instance.removeObserver(this);
-    _ticker.dispose();
+    _parar();
     _tempo.dispose();
     super.dispose();
   }
@@ -105,7 +140,7 @@ class _CenarioAnimadoState extends State<CenarioAnimado> {
     final i = _imagem;
     if (i == null) return const SizedBox();
     return Relogio(
-      fps: 20,
+      fps: 12,
       builder: (context, tempo) => RepaintBoundary(
         child: CustomPaint(size: Size.infinite, painter: _CenarioPintor(widget.cenario, i, tempo, MediaQuery.devicePixelRatioOf(context))),
       ),

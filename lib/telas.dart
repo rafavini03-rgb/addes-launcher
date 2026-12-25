@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'animacao.dart';
 import 'catalogo.dart';
 import 'cidade.dart';
 import 'config.dart';
@@ -164,7 +165,7 @@ class _InicioState extends State<Inicio> with WidgetsBindingObserver {
         context: context,
         isScrollControlled: true,
         builder: (_) => ListenableBuilder(
-          listenable: loja,
+          listenable: Listenable.merge([loja, Relogio.pesado]),
           builder: (_, _) {
             final apagado = loja.estilo.apagado;
             return SafeArea(
@@ -181,7 +182,12 @@ class _InicioState extends State<Inicio> with WidgetsBindingObserver {
                   ),
                   SwitchListTile(
                     title: const Text('Animações'),
-                    subtitle: Text(loja.estilo.temAnimacao ? 'O cenário ganha vida enquanto o launcher está em uso.' : 'Este design não tem animação.',
+                    subtitle: Text(
+                        !loja.estilo.temAnimacao
+                            ? 'Este design não tem animação.'
+                            : loja.animado && Relogio.pesado.value
+                                ? 'Parei o cenário porque ele deixaria este aparelho lento.'
+                                : 'O cenário ganha vida enquanto o launcher está em uso.',
                         style: TextStyle(color: apagado)),
                     value: loja.animado,
                     onChanged: loja.definirAnimacao,
