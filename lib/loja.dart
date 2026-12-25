@@ -33,13 +33,24 @@ class Loja extends ChangeNotifier {
   String _detalhes = '{}';
 
   /// O que esta tela mostra: o launcher não se lista, e o servidor é só do Linux.
-  List<AppInfo> get visiveis => [
+  /// Primeiro os instalados (mesmo atualizando), depois os que dá para baixar e
+  /// por fim os indisponíveis. Em cada grupo vale a ordem do loja/apps.json. Quem
+  /// está sendo baixado só sobe quando termina, para não pular da mão da pessoa.
+  List<AppInfo> get visiveis {
+    final todos = _mostrados;
+    int grupo(AppInfo a) => instaladas.containsKey(a.id) ? 0 : (sistema.versaoDe(a) != null ? 1 : 2);
+    return [
+      for (var g = 0; g < 3; g++) ...todos.where((a) => grupo(a) == g),
+    ];
+  }
+
+  List<AppInfo> get _mostrados => [
         for (final a in apps)
           if (a.id != idDoLauncher && (!a.ehServidor || sistema.tipo == Sistema.linux)) a,
       ];
   @visibleForTesting
   set detalhesDeTeste(String d) => _detalhes = d;
-  List<Aba> get abas => abasDe(_detalhes, visiveis);
+  List<Aba> get abas => abasDe(_detalhes, _mostrados);
   final Map<String, String> instaladas = {};
   final Map<String, String> erros = {};
   final Map<String, double> _progresso = {};
