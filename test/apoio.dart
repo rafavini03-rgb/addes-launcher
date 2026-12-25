@@ -37,9 +37,19 @@ Map<String, Object?> release(String titulo, List<String> arquivos, {List<int> by
     };
 
 class RedeFalsa extends Rede {
+  String Function(Uri)? textos;
+  final baixados = <Uri>[];
+
+  @override
+  Future<String> texto(Uri url) async => textos == null ? super.texto(url) : textos!(url);
+
   @override
   Future<void> arquivo(Uri url, File destino, {required int tamanho, required String sha, required void Function(double) progresso}) async {
     progresso(1);
+    baixados.add(url);
     await destino.create(recursive: true);
+    // Os arquivos dos designs existem de verdade no projeto.
+    final real = File('loja/designs/${url.path.split('/loja/designs/').last}');
+    if (url.path.contains('/loja/designs/') && await real.exists()) await destino.writeAsBytes(await real.readAsBytes());
   }
 }

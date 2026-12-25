@@ -41,7 +41,7 @@ class Versao {
 }
 
 class AppInfo {
-  final String id, nome, descricao, icone;
+  final String id, nome, descricao, icone, categoria;
   final int cor;
   final bool emBreve;
 
@@ -54,6 +54,7 @@ class AppInfo {
     required this.nome,
     this.descricao = '',
     this.icone = '',
+    this.categoria = 'Apps',
     this.cor = 0xFF5B6B7C,
     this.emBreve = false,
     this.executavel = '',
@@ -107,6 +108,22 @@ final _repo = RegExp(r'^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$');
 String? _repoDe(Object? j) {
   final r = j is Map ? j['repositorio'] : null;
   return r is String && _repo.hasMatch(r) ? r : null;
+}
+
+/// Uma aba do launcher. Ela aparece quando algum app tem essa categoria.
+typedef Aba = ({String nome, String icone});
+
+/// Ordem e ícones das abas, do loja/apps.json, seguidas das categorias que não
+/// estiverem lá.
+List<Aba> abasDe(String detalhes, Iterable<AppInfo> apps) {
+  final d = jsonDecode(detalhes), usadas = {for (final a in apps) a.categoria};
+  final lista = <Aba>[];
+  if (d is Map && d['abas'] is List) {
+    for (final j in d['abas'] as List) {
+      if (j is Map && usadas.remove(j['nome'])) lista.add((nome: j['nome'] as String, icone: '${j['icone'] ?? ''}'));
+    }
+  }
+  return [...lista, for (final c in usadas) (nome: c, icone: '')];
 }
 
 /// Repositórios próprios dos apps, citados no loja/apps.json.
@@ -170,6 +187,7 @@ List<AppInfo> montarCatalogo(String releases, String detalhes, {Map<String, Stri
       descricao: '${j['descricao'] ?? ''}',
       icone: caminhoSeguro(icone) ? 'https://raw.githubusercontent.com/$repositorio/main/loja/$icone' : '',
       cor: RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(cor) ? 0xFF000000 | int.parse(cor.substring(1), radix: 16) : 0xFF5B6B7C,
+      categoria: j['categoria'] is String && (j['categoria'] as String).trim().isNotEmpty ? (j['categoria'] as String).trim() : 'Apps',
       emBreve: j['emBreve'] == true,
       executavel: caminhoSeguro(exe) ? exe : '',
       pacote: _pacote.hasMatch(pacote) ? pacote : '',

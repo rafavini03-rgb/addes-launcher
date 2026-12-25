@@ -3,36 +3,43 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import 'baixar.dart';
 import 'catalogo.dart';
 import 'config.dart';
+import 'estilo.dart';
 import 'instalador.dart';
 import 'instalador_pc.dart';
 
 enum Situacao { emBreve, semVersao, instalar, atualizar, abrir, naFila, baixando, instalando }
 
-/// Aparências do launcher. O nome é o que aparece nos Ajustes.
-enum Design {
-  padrao('Padrão'),
-  anos80("Design 80's");
-
-  final String nome;
-  const Design(this.nome);
-}
-
 class Loja extends ChangeNotifier {
-  final design = ValueNotifier(Design.padrao);
+  /// Designs que dá para escolher, e o escolhido.
+  List<Estilo> estilos = Estilo.deFabrica;
+  String _design = Estilo.padrao.id;
+  Estilo get estilo => estilos.where((e) => e.id == _design).firstOrNull ?? Estilo.padrao;
   final Instalador sistema;
   final Rede rede;
   final Uri Function(String repo) releases;
-  final Uri detalhes;
-  Loja(this.sistema, {Rede? rede, Uri Function(String repo)? releases, Uri? detalhes})
+  final Uri detalhes, designs;
+  Loja(this.sistema, {Rede? rede, Uri Function(String repo)? releases, Uri? detalhes, Uri? designs})
       : rede = rede ?? Rede(),
         releases = releases ?? ((r) => Uri.https('api.github.com', '/repos/$r/releases', {'per_page': '100'})),
-        detalhes = detalhes ?? Uri.https('raw.githubusercontent.com', '/$repositorio/main/loja/apps.json');
+        detalhes = detalhes ?? Uri.https('raw.githubusercontent.com', '/$repositorio/main/loja/apps.json'),
+        designs = designs ?? Uri.https('raw.githubusercontent.com', '/$repositorio/main/loja/designs.json');
 
   List<AppInfo> apps = [];
+  String _detalhes = '{}';
+
+  /// O que esta tela mostra: o launcher não se lista, e o servidor é só do Linux.
+  List<AppInfo> get visiveis => [
+        for (final a in apps)
+          if (a.id != idDoLauncher && (!a.ehServidor || sistema.tipo == Sistema.linux)) a,
+      ];
+  @visibleForTesting
+  set detalhesDeTeste(String d) => _detalhes = d;
+  List<Aba> get abas => abasDe(_detalhes, visiveis);
   final Map<String, String> instaladas = {};
   final Map<String, String> erros = {};
   final Map<String, double> _progresso = {};
@@ -48,6 +55,8 @@ class Loja extends ChangeNotifier {
   File get _ajustes => File('${sistema.dados.path}${Platform.pathSeparator}ajustes.json');
   File get _copia => File('${sistema.dados.path}${Platform.pathSeparator}catalogo.json');
 
+  File get _copiaDesigns => File('${sistema.dados.path}${Platform.pathSeparator}designs.json');
+
   bool _lidos = false;
 
   /// Separado de iniciar para a primeira tela já abrir no design escolhido.
@@ -58,11 +67,18 @@ class Loja extends ChangeNotifier {
     try {
       final j = jsonDecode(await _ajustes.readAsString()) as Map<String, dynamic>;
       automatico = j['automatico'] != false;
-      design.value = Design.values.asNameMap()[j['design']] ?? Design.padrao;
+      if (j['design'] is String) _design = j['design'] as String;
       comSistema = j['comWindows'] == true;
     } catch (_) {
       // Primeira vez: ficam os valores de fábrica.
     }
+    try {
+      if (await _copiaDesigns.exists()) estilos = Estilo.juntar(await _copiaDesigns.readAsString());
+    } catch (_) {
+      // Cópia com defeito: ficam os que vêm no launcher até baixar de novo.
+    }
+    // O que já está no aparelho, para abrir pronto e sem internet.
+    await _prepararEstilo(baixar: false);
   }
 
   Future<void> iniciar() async {
@@ -70,7 +86,8 @@ class Loja extends ChangeNotifier {
     try {
       final j = jsonDecode(await _copia.readAsString()) as Map;
       if (j['dosApps'] is Map) _dosApps = (j['dosApps'] as Map).cast<String, String>();
-      apps = montarCatalogo(j['releases'] as String, j['detalhes'] as String, dosApps: _dosApps);
+      _detalhes = j['detalhes'] as String;
+      apps = montarCatalogo(j['releases'] as String, _detalhes, dosApps: _dosApps);
       await conferirInstaladas();
     } catch (_) {}
     await atualizarCatalogo();
@@ -92,11 +109,58 @@ class Loja extends ChangeNotifier {
   }
 
   Future<void> _salvar() =>
-      _ajustes.writeAsString(jsonEncode({'automatico': automatico, 'comWindows': comSistema, 'design': design.value.name}));
+      _ajustes.writeAsString(jsonEncode({'automatico': automatico, 'comWindows': comSistema, 'design': _design}));
 
-  Future<void> definirDesign(Design d) async {
-    design.value = d;
+  Future<void> definirDesign(String id) async {
+    _design = id;
+    notifyListeners();
     await _salvar();
+    await _prepararEstilo();
+  }
+
+  // ---- Imagem e fonte dos designs ----
+
+  final Map<String, File> _arquivos = {};
+  final Set<String> _fontes = {};
+
+  /// O arquivo já no aparelho, ou null enquanto não chega.
+  File? arquivoDe(Arquivo? a) => a == null ? null : _arquivos[a.nome];
+  bool fontePronta(Estilo e) => e.fonte == null || _fontes.contains(e.familia);
+
+  /// Baixa só o que o design escolhido usa e ainda não está guardado.
+  Future<void> _prepararEstilo({bool baixar = true}) async {
+    final e = estilo;
+    for (final a in [?e.imagem, ?e.fonte]) {
+      if (_arquivos.containsKey(a.nome)) continue;
+      final f = File('${sistema.dados.path}${Platform.pathSeparator}designs${Platform.pathSeparator}${a.nome}');
+      try {
+        if (!await f.exists()) {
+          if (!baixar) continue;
+          await rede.arquivo(a.url, f, tamanho: a.tamanho, sha: a.sha256, progresso: (_) {});
+        }
+        if (a == e.fonte) {
+          await (FontLoader(e.familia)..addFont(f.readAsBytes().then((b) => ByteData.sublistView(b)))).load();
+          _fontes.add(e.familia);
+        }
+        _arquivos[a.nome] = f;
+        notifyListeners();
+      } catch (_) {
+        // Sem a imagem ou a fonte, o design aparece só com as cores. Tenta de
+        // novo na próxima vez que conferir as novidades.
+      }
+    }
+  }
+
+  Future<void> _atualizarDesigns() async {
+    try {
+      final texto = await rede.texto(designs);
+      estilos = Estilo.juntar(texto);
+      await _copiaDesigns.writeAsString(texto);
+      notifyListeners();
+    } catch (_) {
+      // Continua com os que já tinha.
+    }
+    await _prepararEstilo();
   }
 
   Future<void> definirAutomatico(bool v) async {
@@ -132,6 +196,7 @@ class Loja extends ChangeNotifier {
         if (t != null) novos[x] = t;
       }
       apps = montarCatalogo(r, d, dosApps: novos);
+      _detalhes = d;
       _dosApps = novos;
       aviso = null;
       await _copia.writeAsString(jsonEncode({'releases': r, 'detalhes': d, 'dosApps': novos}));
@@ -148,6 +213,7 @@ class Loja extends ChangeNotifier {
       carregando = false;
       notifyListeners();
     }
+    unawaited(_atualizarDesigns());
     if (automatico && aviso == null) _atualizarSozinho();
   }
 

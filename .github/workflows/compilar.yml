@@ -157,7 +157,7 @@ jobs:
     container: debian:12
     env: { DEBIAN_FRONTEND: noninteractive, HOME: /root }
     steps:
-      - run: apt-get update -q && apt-get install -yq --no-install-recommends ca-certificates procps libgtk-3-0 libgl1 libegl1 libgl1-mesa-dri fonts-dejavu-core curl xvfb xauth imagemagick
+      - run: apt-get update -q && apt-get install -yq --no-install-recommends ca-certificates procps libgtk-3-0 libgl1 libegl1 libgl1-mesa-dri fonts-dejavu-core curl xvfb xauth imagemagick xdotool
       - uses: actions/download-artifact@v4
         with: { name: linux }
       - name: Conferir se ele se instala, abre e troca a si mesmo
@@ -210,6 +210,23 @@ jobs:
           sleep 10; v=$(pids); [ "$(echo $v | wc -w)" = 1 ] || { echo "::error::Não reabriu pelo atalho: $v"; exit 1; }
           import -window root -resize 900x tela2.jpg
           [ "$GITHUB_REF_NAME" != teste ] || base64 -w 4000 tela2.jpg | sed 's/^/TELAPUPPY:/'
+          pkill -x AddesLauncher
+      # O design 2010 não vem no programa: prova que os designs chegam sozinhos.
+      - name: Conferir um design que vem do GitHub
+        run: |
+          export DISPLAY=:9; r=/mnt/home/addes-launcher
+          echo '{"design":"anos2010"}' > $r/ajustes.json
+          foto() { import -window root -resize "$2" "$1.jpg"; [ "$GITHUB_REF_NAME" != teste ] || base64 -w 4000 "$1.jpg" | sed "s/^/TELA$1:/"; }
+          sleep 2; $r/launcher/AddesLauncher/AddesLauncher >/dev/null 2>&1 &
+          sleep 14; ls -la $r/designs
+          [ "$(ls $r/designs | grep -vc parte)" = 2 ] || { echo "::error::O design não foi baixado"; exit 1; }
+          foto D2010 1000x
+          j=$(xdotool search --onlyvisible --name 'Addes Launcher' | tail -1)
+          xdotool windowsize "$j" 400 730; sleep 3; foto C2010 1290x
+          pkill -x AddesLauncher; sleep 2; echo '{"design":"anos80"}' > $r/ajustes.json
+          $r/launcher/AddesLauncher/AddesLauncher >/dev/null 2>&1 &
+          sleep 10; j=$(xdotool search --onlyvisible --name 'Addes Launcher' | tail -1)
+          xdotool windowsize "$j" 400 730; sleep 3; foto C80 1290x
           pkill -x AddesLauncher
 
   publicar:

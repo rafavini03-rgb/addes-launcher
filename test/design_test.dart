@@ -2,9 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:addes_launcher/catalogo.dart';
+import 'package:addes_launcher/estilo.dart';
 import 'package:addes_launcher/instalador.dart';
 import 'package:addes_launcher/loja.dart';
 import 'package:addes_launcher/telas.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -23,35 +25,90 @@ void main() {
   // No Windows, o arquivo de ajustes pode ainda estar sendo gravado.
   tearDown(() async => tmp.delete(recursive: true).catchError((Object _) => tmp));
 
+  final detalhes = File('loja/apps.json').readAsStringSync(), designs = File('loja/designs.json').readAsStringSync();
   Loja loja(Instalador s) => Loja(s)
     ..carregando = false
+    ..estilos = Estilo.juntar(designs)
+    ..detalhesDeTeste = detalhes
     ..apps = montarCatalogo(
         jsonEncode([
           release('My Streaming 1.2.1', ['a.zip']),
           release('Studio Empire Tycoon 2.4', ['a.zip']),
-          release('Jogo Velho 3.0', ['a.zip']),
+          release('App Velho 3.0', ['a.zip']),
         ]),
-        File('loja/apps.json').readAsStringSync())
+        detalhes)
     ..instaladas['my-streaming'] = '1.2.1'
-    ..instaladas['jogo-velho'] = '2.0';
+    ..instaladas['app-velho'] = '2.0';
 
-  testWidgets("no design 80's, tocar no ícone abre o app, sem botão Abrir", (t) async {
+  test('os designs publicados são válidos, e os arquivos batem', () {
+    final lista = Estilo.juntar(designs), publicados = (jsonDecode(designs) as Map)['designs'] as List;
+    expect(lista.map((e) => e.id), containsAll(['padrao', 'anos80', for (final d in publicados) (d as Map)['id']]));
+    for (final e in lista) {
+      for (final a in [?e.imagem, ?e.fonte]) {
+        final b = File('loja/designs/${a.url.path.split('/loja/designs/').last}').readAsBytesSync();
+        expect((b.length, '${sha256.convert(b)}'), (a.tamanho, a.sha256), reason: e.nome);
+      }
+    }
+    for (final d in publicados.cast<Map>()) {
+      final e = lista.singleWhere((e) => e.id == d['id']);
+      expect(e.imagem != null, d['imagem'] != null, reason: 'imagem recusada');
+      expect(e.fonte != null, d['fonte'] != null, reason: 'fonte recusada');
+    }
+  });
+
+  test('design estranho não derruba o launcher nem troca o padrão', () {
+    final l = Estilo.juntar(jsonEncode({
+      'designs': [
+        {'id': 'padrao', 'nome': 'Falso'},
+        {'id': '../x', 'nome': 'Falso'},
+        {'id': 'futuro', 'nome': 'Futuro', 'formato': 99},
+        {'id': 'ok', 'nome': 'Ok', 'raio': 1e9, 'lado': 'x', 'modo': 'nada', 'cores': {'fundo': 'azul'}, 'imagem': {'arquivo': '../../x.png'}},
+        7,
+      ]
+    }));
+    expect(l.map((e) => e.nome), ['Padrão', "Design 80's", 'Ok']);
+    expect((l.last.raio, l.last.lado, l.last.modo, l.last.imagem), (60.0, 190.0, Modo.grade, null));
+  });
+
+  testWidgets('em todos os designs: abas, abrir e nada fora do lugar', (t) async {
     addTearDown(t.view.reset);
-    for (final tamanho in [const Size(360, 1700), const Size(1280, 900)]) {
-      t.view.physicalSize = tamanho;
-      t.view.devicePixelRatio = 1;
-      final s = Aberturas(tmp)..tem.addAll({'my-streaming': '1.2.1', 'jogo-velho': '2.0'});
-      final l = loja(s)..design.value = Design.anos80;
-      await t.pumpWidget(AddesLauncher(l));
-      expect(find.text('Abrir'), findsNothing);
-      expect(find.text('Toque para instalar'), findsOneWidget);
-      expect(find.text('Em breve'), findsOneWidget);
-      expect(find.text('Atualizar'), findsOneWidget);
-      await t.tap(find.text('My Streaming'));
-      await t.pump();
-      expect(s.abertos, ['my-streaming']);
-      expect(t.takeException(), isNull);
-      await t.pumpWidget(const SizedBox());
+    for (final id in ['padrao', 'anos80', 'anos2010']) {
+      for (final tamanho in [const Size(320, 1700), const Size(360, 1700), const Size(1280, 1100)]) {
+        t.view.physicalSize = tamanho;
+        t.view.devicePixelRatio = 1;
+        final s = Aberturas(tmp)..tem.addAll({'my-streaming': '1.2.1', 'app-velho': '2.0'});
+        final l = loja(s);
+        l.definirDesign(id);
+        await t.pumpWidget(AddesLauncher(l));
+        await t.pump(const Duration(milliseconds: 300));
+        final onde = '$id $tamanho';
+        expect(t.takeException(), isNull, reason: onde);
+        expect(find.text('My Streaming'), findsWidgets, reason: onde);
+        expect(find.text('Studio Empire Tycoon'), findsNothing, reason: onde);
+        expect(find.text('Em breve'), findsOneWidget, reason: onde);
+        expect(find.text('Atualizar'), findsOneWidget, reason: onde);
+
+        // Abas embaixo no celular, em cima no computador.
+        final y = t.getCenter(find.text('Jogos')).dy;
+        expect(tamanho.width < 600 ? y > tamanho.height - 80 : y < 200, isTrue, reason: '$onde: $y');
+
+        if (id == 'padrao') {
+          await t.tap(find.text('Abrir').first);
+        } else {
+          expect(find.text('Abrir'), findsNothing, reason: onde);
+          final nome = t.getRect(find.text('My Streaming').first);
+          await t.tapAt(nome.topCenter - const Offset(0, 70)); // no ícone, acima do nome
+        }
+        await t.pump();
+        expect(s.abertos, ['my-streaming'], reason: onde);
+
+        await t.tap(find.text('Jogos'));
+        await t.pump();
+        expect(find.text('Studio Empire Tycoon'), findsWidgets, reason: onde);
+        expect(find.text('My Streaming'), findsNothing, reason: onde);
+        expect(t.takeException(), isNull, reason: onde);
+        await t.pumpWidget(const SizedBox());
+      }
     }
   });
 
@@ -61,23 +118,32 @@ void main() {
     t.view.devicePixelRatio = 1;
     final l = loja(Falso(tmp));
     await t.pumpWidget(AddesLauncher(l));
-    expect(find.text('Abrir'), findsWidgets);
     await t.tap(find.byTooltip('Ajustes'));
     await t.pump();
     await t.pump(const Duration(seconds: 1));
     await t.tap(find.text("Design 80's"));
     await t.pump();
     await t.pump(const Duration(seconds: 1));
-    expect(l.design.value, Design.anos80);
-    expect(find.text('Toque para instalar'), findsOneWidget);
+    expect(l.estilo.id, 'anos80');
     expect(t.takeException(), isNull);
   });
 
-  test('o design escolhido fica salvo', () async {
-    await loja(Falso(tmp)).definirDesign(Design.anos80);
-    final outra = Loja(Falso(tmp));
-    expect(outra.design.value, Design.padrao);
-    await outra.lerAjustes();
-    expect(outra.design.value, Design.anos80);
+  test('design novo chega sem atualizar, fica guardado e abre sem internet', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final rede = RedeFalsa()..textos = (u) => switch (u.path) { '/r' || '/repos' => '[]', '/d' => detalhes, _ => designs };
+    Loja nova() => Loja(Falso(tmp), rede: rede, releases: (_) => Uri.parse('http://x/r'), detalhes: Uri.parse('http://x/d'), designs: Uri.parse('http://x/designs'));
+    final a = nova();
+    addTearDown(a.dispose);
+    await a.iniciar();
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(a.estilos.map((e) => e.id), contains('anos2010'));
+    expect(rede.baixados, isEmpty, reason: 'só baixa a imagem quando escolhem');
+    await a.definirDesign('anos2010');
+    expect(rede.baixados.length, 2);
+
+    final b = Loja(Falso(tmp), rede: RedeFalsa()..textos = (_) => throw const SocketException('sem internet'));
+    await b.lerAjustes();
+    expect(b.estilo.id, 'anos2010');
+    expect(b.arquivoDe(b.estilo.imagem), isNotNull);
   });
 }
