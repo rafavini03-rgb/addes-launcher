@@ -163,7 +163,7 @@ jobs:
       - name: Conferir se ele se instala, abre e troca a si mesmo
         run: |
           mkdir -p /root/Desktop
-          Xvfb :9 -screen 0 1100x720x24 & export DISPLAY=:9
+          Xvfb :9 -screen 0 1290x740x24 & export DISPLAY=:9
           sleep 2
           tar -xzf AddesLauncher-Linux-*.tar.gz
           ./AddesLauncher/AddesLauncher
@@ -187,7 +187,7 @@ jobs:
         run: |
           mkdir -p /etc/rc.d /mnt/sda1 /tmp/velha && touch /etc/rc.d/PUPSTATE && ln -s sda1 /mnt/home
           export DISPLAY=:9
-          pgrep Xvfb >/dev/null || { Xvfb :9 -screen 0 1100x720x24 & sleep 2; }
+          pgrep Xvfb >/dev/null || { Xvfb :9 -screen 0 1290x740x24 & sleep 2; }
           pids() { for k in 1 2 3 4; do ps -C AddesLauncher -o pid=,stat= | awk '$2 !~ /^Z/ {print $1}'; sleep 2; done | sort -u; }  # Z: já encerrados
           if curl -fsSL https://github.com/rafavini03-rgb/addes-launcher/releases/download/addes-launcher-1.2.0/AddesLauncher-Linux-1.2.0.tar.gz | tar -xz -C /tmp/velha; then
             /tmp/velha/AddesLauncher/AddesLauncher >/dev/null 2>&1 || true
@@ -203,6 +203,9 @@ jobs:
           pkill -x AddesLauncher; sleep 2
           # Reabre no segundo design, para conferir se a escolha fica guardada.
           echo '{"design":"anos80"}' > /mnt/home/addes-launcher/ajustes.json
+          # Um app instalado de mentira, para a tela mostrar o neon aceso.
+          a=/mnt/home/addes-launcher/apps; mkdir -p $a/studio-empire-tycoon; cp /bin/true $a/studio-empire-tycoon/jogo
+          echo '{"versao":"2.4","executavel":"jogo"}' > $a/studio-empire-tycoon.json
           /mnt/home/addes-launcher/launcher/AddesLauncher/AddesLauncher >/dev/null 2>&1 &
           sleep 10; v=$(pids); [ "$(echo $v | wc -w)" = 1 ] || { echo "::error::Não reabriu pelo atalho: $v"; exit 1; }
           import -window root -resize 900x tela2.jpg

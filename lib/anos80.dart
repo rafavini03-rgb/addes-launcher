@@ -81,9 +81,16 @@ class TelaAnos80 extends StatelessWidget {
                       ),
                     if (apps.isEmpty && !loja.carregando && loja.aviso == null)
                       const Padding(padding: EdgeInsets.symmetric(vertical: 48), child: Text('Nenhum app publicado ainda.', style: TextStyle(color: _claro))),
-                    Wrap(spacing: _vao, runSpacing: _vao + 4, children: [
-                      for (final a in apps) SizedBox(width: lado - .01, child: _Neon(loja, a, key: ValueKey(a.id))),
-                    ]),
+                    for (var i = 0; i < apps.length; i += colunas)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: _vao + 4),
+                        // Todos os quadros da fileira com a mesma altura.
+                        child: IntrinsicHeight(
+                          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: _vao, children: [
+                            for (final a in apps.skip(i).take(colunas)) SizedBox(width: lado - .01, child: _Neon(loja, a, key: ValueKey(a.id))),
+                          ]),
+                        ),
+                      ),
                   ],
                 );
               }),
@@ -380,12 +387,9 @@ class CidadePintor extends CustomPainter {
 
     // Sol cortado em faixas.
     final sol = Offset(w * .72, chao - 150 * u), r = 150 * u;
-    canvas.drawCircle(
-        sol,
-        r * 1.05,
-        Paint()
-          ..color = _magenta.withValues(alpha: .45)
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 50 * u));
+    // Degradê no lugar de desfoque: fica igual em qualquer placa de vídeo.
+    canvas.drawCircle(sol, r * 2,
+        Paint()..shader = ui.Gradient.radial(sol, r * 2, [_magenta.withValues(alpha: .6), _magenta.withValues(alpha: .45), _magenta.withValues(alpha: 0)], const [0, .5, 1]));
     final luz = Paint()..shader = ui.Gradient.linear(sol - Offset(0, r), sol + Offset(0, r), const [Color(0xFFFFD98A), Color(0xFFFF7A59), _magenta], const [0, .5, 1]);
     var y = sol.dy - r, faixa = r * .95, corte = 3 * u;
     while (y < sol.dy + r) {
@@ -407,9 +411,7 @@ class CidadePintor extends CustomPainter {
             ..lineTo(ponta.dx - 60 * u, 0)
             ..lineTo(ponta.dx + 60 * u, 0)
             ..close(),
-          Paint()
-            ..shader = ui.Gradient.linear(base, ponta, [_ciano.withValues(alpha: .22), _ciano.withValues(alpha: 0)])
-            ..maskFilter = MaskFilter.blur(BlurStyle.normal, 8 * u));
+          Paint()..shader = ui.Gradient.linear(base, ponta, [_ciano.withValues(alpha: .2), _ciano.withValues(alpha: 0)]));
     }
 
     // Três fileiras de prédios, da mais longe para a mais perto.
@@ -489,11 +491,12 @@ class CidadePintor extends CustomPainter {
     canvas.clipRect(rua);
     for (final (x, cor) in [...reflexos, (sol.dx, _poluicao)]) {
       final larga = x == sol.dx ? 120 * u : 16 * u;
-      canvas.drawRect(
-          Rect.fromLTRB(x - larga, chao, x + larga, h),
-          Paint()
-            ..shader = ui.Gradient.linear(Offset(0, chao), Offset(0, h), [cor.withValues(alpha: .5), cor.withValues(alpha: 0)])
-            ..maskFilter = MaskFilter.blur(BlurStyle.normal, 10 * u));
+      // Camadas cada vez mais estreitas deixam a borda macia.
+      for (var i = 1; i <= 10; i++) {
+        final l = larga * 1.5 * i / 10;
+        canvas.drawRect(Rect.fromLTRB(x - l, chao, x + l, h),
+            Paint()..shader = ui.Gradient.linear(Offset(0, chao), Offset(0, h), [cor.withValues(alpha: .085), cor.withValues(alpha: 0)]));
+      }
     }
     final malha = Paint()
       ..strokeWidth = 1.3 * u
