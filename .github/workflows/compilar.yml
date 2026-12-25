@@ -232,7 +232,7 @@ jobs:
           foto D2010 800x; gasto 2010
           abrir '{"design":"pixel"}' 16; foto PX1 1290x; sleep 6; foto PX2 1290x; gasto pixel
           xdotool windowsize "$(janela)" 400 730; sleep 3; foto PXC 1290x
-          abrir '{"design":"anos80"}' 12; foto OT1 1290x; sleep 5; foto OT2 1290x; gasto 80
+          abrir '{"design":"anos80"}' 5; foto OT1 1290x; sleep 3; foto OT2 1290x; sleep 8; gasto 80
           xdotool mousemove 1224 44 click 1; sleep 2; foto AJ 1290x
           abrir '{"design":"anos80","animacao":false}' 12; gasto 80-parado; foto OTP 800x
           pkill -x AddesLauncher

@@ -17,15 +17,31 @@ const _ciano = Color(0xFF3DF0FF);
 
 Offset _centroDoSol(Size t, double chao, double u) => Offset(t.width * .72, chao - 150 * u);
 
+/// Halo do sol, desenhado uma vez. São polígonos somados: círculos grandes e
+/// degradês redondos saem quadrados ou com borda sem placa de vídeo.
+final ui.Image _halo = () {
+  const lado = 384.0, voltas = 48;
+  final g = ui.PictureRecorder(), c = Canvas(g), tinta = Paint()..color = _magenta.withValues(alpha: .036);
+  for (var i = 1; i <= voltas; i++) {
+    final r = lado / 2 * (.34 + .66 * i / voltas);
+    c.drawPath(
+        Path()..addPolygon([for (var k = 0; k < 90; k++) Offset(lado / 2 + r * math.cos(k * math.pi / 45), lado / 2 + r * math.sin(k * math.pi / 45))], true), tinta);
+  }
+  final p = g.endRecording(), imagem = p.toImageSync(lado.toInt(), lado.toInt());
+  p.dispose();
+  return imagem;
+}();
+
 /// Sol cortado em faixas. [pulso] vai de 0 a 1.
 void _pintarSol(Canvas canvas, Offset sol, double r, double pulso) {
-  final alcance = r * (1.75 + .55 * pulso);
-  // Círculos somados no lugar de degradê ou desfoque: a borda some aos poucos
-  // em qualquer placa de vídeo.
-  final brilho = Paint()..color = _magenta.withValues(alpha: .034 + .03 * pulso);
-  for (var i = 0; i < 22; i++) {
-    canvas.drawCircle(sol, r * .9 + (alcance - r * .9) * i / 21, brilho);
-  }
+  final alcance = r * (2.0 + .5 * pulso);
+  canvas.drawImageRect(
+      _halo,
+      Offset.zero & Size(_halo.width.toDouble(), _halo.height.toDouble()),
+      Rect.fromCircle(center: sol, radius: alcance),
+      Paint()
+        ..filterQuality = FilterQuality.medium
+        ..color = Color.fromRGBO(255, 255, 255, .6 + .4 * pulso));
   final luz = Paint()
     ..shader = ui.Gradient.linear(sol - Offset(0, r), sol + Offset(0, r),
         [Color.lerp(const Color(0xFFFFD27A), const Color(0xFFFFF3CF), pulso)!, Color.lerp(_magenta, const Color(0xFFFF7FB4), pulso)!]);

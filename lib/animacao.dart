@@ -37,12 +37,44 @@ class _RelogioState extends State<Relogio> with WidgetsBindingObserver {
   double _antes = 0;
   int _quadros = 0;
   Duration _gasto = Duration.zero;
+  Timer? _vigia;
+  double? _cpu;
+  int _abusos = 0;
 
   void _andar() {
     // Depois de um engasgo, continua de onde estava em vez de saltar.
     final agora = _cronometro.elapsedMicroseconds / 1e6;
     _tempo.value += math.min(agora - _antes, .25);
     _antes = agora;
+  }
+
+  /// Segundos de processador que o launcher já usou, no Linux e no Android.
+  static double? _processador() {
+    if (!Platform.isLinux && !Platform.isAndroid) return null;
+    try {
+      final s = File('/proc/self/stat').readAsStringSync(), c = s.substring(s.lastIndexOf(')') + 2).split(' ');
+      return (int.parse(c[11]) + int.parse(c[12])) / 100;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Sem placa de vídeo, o tempo de cada quadro engana: o desenho termina
+  /// depois, em outros núcleos. O uso do processador não engana.
+  void _vigiar() {
+    final antes = _cpu, agora = _cpu = _processador();
+    if (antes == null || agora == null) return;
+    final uso = (agora - antes) / _intervalo.inSeconds; // 1 = um núcleo inteiro
+    _abusos = uso > (Platform.isAndroid ? 1 : .6) ? _abusos + 1 : 0;
+    // Duas vezes seguidas, para um download não contar como abuso.
+    if (_abusos >= 2) _desistir();
+  }
+
+  static const _intervalo = Duration(seconds: 3);
+
+  void _desistir() {
+    Relogio.pesado.value = true;
+    _parar();
   }
 
   void _medir(List<FrameTiming> lista) {
@@ -52,17 +84,15 @@ class _RelogioState extends State<Relogio> with WidgetsBindingObserver {
       if (++_quadros > 12) _gasto += f.rasterDuration + f.buildDuration;
     }
     if (_quadros < 42) return;
-    if (_gasto > Relogio.limite * (_quadros - 12)) {
-      Relogio.pesado.value = true;
-      _parar();
-    }
+    if (_gasto > Relogio.limite * (_quadros - 12)) _desistir();
     _quadros = 12;
     _gasto = Duration.zero;
   }
 
   void _parar() {
     _timer?.cancel();
-    _timer = null;
+    _vigia?.cancel();
+    _timer = _vigia = null;
     _cronometro.stop();
   }
 
@@ -70,6 +100,9 @@ class _RelogioState extends State<Relogio> with WidgetsBindingObserver {
     if ((s == null || s == AppLifecycleState.resumed) && !Relogio.pesado.value) {
       if (_timer != null) return;
       _cronometro.start();
+      _cpu = null; // a primeira medida só marca o começo
+      _abusos = 0;
+      _vigia = Timer.periodic(_intervalo, (_) => _vigiar());
       _timer = Timer.periodic(Duration(microseconds: (1e6 / widget.fps).round()), (_) => _andar());
     } else {
       _parar();
