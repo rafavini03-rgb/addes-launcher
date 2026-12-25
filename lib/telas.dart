@@ -119,7 +119,7 @@ class _InicioState extends State<Inicio> with WidgetsBindingObserver {
                       padding: EdgeInsets.symmetric(vertical: e.modo == Modo.lista ? 20 : 24, horizontal: _lateral(c.maxWidth, largura, margem, e)),
                       children: [
                         Row(children: [
-                          Expanded(child: Letreiro(loja, e)),
+                          Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Letreiro(loja, e))),
                           if (loja.carregando)
                             Padding(
                                 padding: const EdgeInsets.all(12),
