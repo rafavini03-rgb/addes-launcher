@@ -1,0 +1,46 @@
+{
+  "designs": [
+    {
+      "id": "anos2010",
+      "nome": "Design 2010",
+      "modo": "icones",
+      "efeito": "brilho",
+      "cores": {
+        "fundo": "#04163A",
+        "painel": "#0B1626",
+        "painelAlto": "#1D3350",
+        "texto": "#FFFFFF",
+        "apagado": "#CFE6F7",
+        "destaque": "#2E9BF0",
+        "sobreDestaque": "#FFFFFF",
+        "icones": "#FFFFFF",
+        "alerta": "#FFB3A6"
+      },
+      "ceu": [
+        "#04163A",
+        "#0A5F9B",
+        "#1490DC"
+      ],
+      "imagem": {
+        "arquivo": "2010/fundo.jpg",
+        "tamanho": 113557,
+        "sha256": "ad8ebc0329dd38905beb2f32639e7334a96f7cff23d9474626a211578b7b26f4"
+      },
+      "fonte": {
+        "arquivo": "2010/titulo.ttf",
+        "tamanho": 34484,
+        "sha256": "4bc75d7374270a802808ba98ef0323902cad42de97098ca065ea399d814760a8"
+      },
+      "raio": 24,
+      "lado": 150,
+      "titulo": {
+        "tamanho": 32,
+        "espaco": -0.5,
+        "cores": [
+          "#FFFFFF",
+          "#B9DDF7"
+        ]
+      }
+    }
+  ]
+}

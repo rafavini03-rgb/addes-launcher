@@ -1,6 +1,19 @@
 {
+  "abas": [
+    {
+      "nome": "Apps",
+      "icone": "apps"
+    },
+    {
+      "nome": "Jogos",
+      "icone": "jogos"
+    }
+  ],
   "apps": [
-    { "nome": "Addes Launcher", "icone": "icones/addes-launcher.png" },
+    {
+      "nome": "Addes Launcher",
+      "icone": "icones/addes-launcher.png"
+    },
     {
       "nome": "My Streaming",
       "repositorio": "rafavini03-rgb/my_streaming",
@@ -12,7 +25,8 @@
     {
       "nome": "Studio Empire Tycoon",
       "descricao": "Monte e administre o seu estúdio.",
-      "cor": "#3A86FF"
+      "cor": "#3A86FF",
+      "categoria": "Jogos"
     },
     {
       "nome": "Player de Música",
