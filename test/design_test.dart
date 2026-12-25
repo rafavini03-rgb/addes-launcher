@@ -20,7 +20,8 @@ class Aberturas extends Falso {
 void main() {
   late Directory tmp;
   setUp(() => tmp = Directory.systemTemp.createTempSync('design'));
-  tearDown(() => tmp.deleteSync(recursive: true));
+  // No Windows, o arquivo de ajustes pode ainda estar sendo gravado.
+  tearDown(() async => tmp.delete(recursive: true).catchError((Object _) => tmp));
 
   Loja loja(Instalador s) => Loja(s)
     ..carregando = false

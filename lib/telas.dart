@@ -355,7 +355,7 @@ class Amostra extends StatelessWidget {
                   child: Column(children: [
                     for (var i = 0; i < 3; i++)
                       Container(
-                        height: 19,
+                        height: 17,
                         margin: const EdgeInsets.only(bottom: 5),
                         padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(color: painelAlto, borderRadius: BorderRadius.circular(4)),
