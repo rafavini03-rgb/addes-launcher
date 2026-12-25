@@ -271,7 +271,7 @@ cx,cy=261,41 # centro do sol
 arco=[[0,-13,5],[12,-6,0],[24,3,-3],[36,13,1],[48,3,-3],[60,-6,0],[72,-13,5]]
 item('halo',[[s,cx+a-50,cy+b-50] for s,a,b in arco],luz=[.28,.95,5])
 item('sol',[[s,cx+a-32,cy+b-32] for s,a,b in arco],fps=3)
-for y,dur,fase in((20,170,30),(34,130,95),(50,150,10),(10,200,150)): item('nuvem',[[0,-32,y],[dur,324,y-3]],fase=fase)
+for y,dur,fase in((30,170,30),(42,130,95),(54,150,10),(62,200,150)): item('nuvem',[[0,-32,y],[dur,324,y-3]],fase=fase)
 for dx,dy,f in((0,0,0),(-14,7,.3),(-27,-3,.55),(-11,-9,.8)): item('gaivota',[[0,-40+dx,56+dy],[26,345+dx,38+dy],[44,345+dx,38+dy]],vira=True,fps=5,fase=f,balanco=[2,2.6])
 for dx,dy,f in((0,0,20),(12,6,20.4)): item('azulao',[[0,335+dx,70+dy],[19,-30+dx,58+dy],[37,-30+dx,58+dy]],vira=True,fps=8,fase=f,balanco=[3,1.7])
 def passeio(a,b,anda,descansa,w,h):
