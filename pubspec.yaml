@@ -4,7 +4,7 @@ publish_to: 'none'
 
 # Ao mudar a versão, mude também versaoDoLauncher em lib/config.dart
 # (o teste avisa se esquecer). O número depois do + precisa sempre subir.
-version: 1.5.0+7
+version: 1.5.1+8
 
 environment:
   sdk: ^3.14.4

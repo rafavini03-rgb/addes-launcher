@@ -58,6 +58,21 @@ void main() {
     }
   });
 
+  test('instalados primeiro, depois os disponíveis, e os indisponíveis no fim', () {
+    final l = Loja(Falso(tmp))
+      ..detalhesDeTeste = '{}'
+      ..apps = montarCatalogo(
+          jsonEncode([for (final n in ['Livre A', 'Tenho A', 'Livre B', 'Velho A']) release('$n 2.0', ['a.zip'])]),
+          jsonEncode({
+            'apps': [
+              for (final n in ['Breve', 'Livre A', 'Tenho A', 'Nada', 'Livre B', 'Velho A']) {'nome': n, 'emBreve': n == 'Breve'}
+            ]
+          }))
+      ..instaladas['tenho-a'] = '2.0'
+      ..instaladas['velho-a'] = '1.0';
+    expect(l.visiveis.map((a) => a.nome), ['Tenho A', 'Velho A', 'Livre A', 'Livre B', 'Breve', 'Nada']);
+  });
+
   test('design estranho não derruba o launcher nem troca o padrão', () {
     final l = Estilo.juntar(jsonEncode({
       'designs': [
