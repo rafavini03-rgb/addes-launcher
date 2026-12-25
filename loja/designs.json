@@ -41,6 +41,58 @@
           "#B9DDF7"
         ]
       }
+    },
+    {
+      "id": "pixel",
+      "nome": "Design Pixel",
+      "modo": "grade",
+      "efeito": "plano",
+      "cores": {
+        "fundo": "#1B2A6B",
+        "painel": "#1E2350",
+        "painelAlto": "#39418A",
+        "texto": "#FFFFFF",
+        "apagado": "#C3CCF5",
+        "destaque": "#FFC21A",
+        "sobreDestaque": "#1B2A6B",
+        "icones": "#FFE27A",
+        "alerta": "#FF9E8F"
+      },
+      "ceu": [
+        "#1B2A6B",
+        "#2F66C8",
+        "#7CBBF2",
+        "#5CC24A",
+        "#3B862D"
+      ],
+      "imagem": {
+        "arquivo": "pixel/fundo.png",
+        "tamanho": 27722,
+        "sha256": "f9cadd2406248fd95af03648e85045b8c90fed73bc3d1eaafb1b3a0f06d52d89"
+      },
+      "fonte": {
+        "arquivo": "pixel/titulo.ttf",
+        "tamanho": 61640,
+        "sha256": "f2b005f58cd4f9109f713d19f256d29b29134e044a4f64087b30a8e2d182b521"
+      },
+      "raio": 0,
+      "lado": 176,
+      "titulo": {
+        "tamanho": 48,
+        "espaco": 0,
+        "cores": [
+          "#FFF6C9",
+          "#FFF6C9",
+          "#FFC21A",
+          "#FFC21A"
+        ],
+        "paradas": [
+          0,
+          0.52,
+          0.52,
+          1
+        ]
+      }
     }
   ]
 }
