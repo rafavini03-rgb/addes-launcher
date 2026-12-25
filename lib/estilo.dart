@@ -23,6 +23,81 @@ class Arquivo {
   String get nome => '$sha256.$extensao';
 }
 
+/// Cenário em pixels com quadros prontos e itens que passeiam por cima. Tudo
+/// vem em uma imagem só ([folha]), então um design animado também chega pelo
+/// GitHub, sem atualizar o launcher.
+class Cenario {
+  final Arquivo folha;
+  final int largura, altura, quadros, colunas;
+  final double fps;
+  final List<Item> itens;
+  const Cenario(this.folha, this.largura, this.altura, this.quadros, this.colunas, this.fps, this.itens);
+
+  static int? _inteiro(Object? v, int min, int max) => v is int && v >= min && v <= max ? v : null;
+
+  static Cenario? ler(Object? j) {
+    if (j is! Map) return null;
+    final folha = Estilo.arquivo(j['folha'], const {'png', 'webp'}, 6 << 20);
+    final l = _inteiro(j['largura'], 16, 2048), a = _inteiro(j['altura'], 16, 2048);
+    final q = _inteiro(j['quadros'], 1, 256), c = _inteiro(j['colunas'], 1, 64);
+    if (folha == null || l == null || a == null || q == null || c == null) return null;
+    return Cenario(folha, l, a, q, c, Estilo.numero(j['fps'], 6, .1, 30),
+        [if (j['itens'] is List) for (final i in (j['itens'] as List).take(200)) ?Item.ler(i)]);
+  }
+}
+
+/// Algo que se mexe: bicho, nuvem, sol.
+class Item {
+  /// Recortes da folha, um por quadro.
+  final List<Rect> quadros;
+  final double fps, fase;
+
+  /// Pontos (segundo, x, y). Dois pontos no mesmo lugar são uma pausa; no fim,
+  /// volta ao começo.
+  final List<(double, double, double)> caminho;
+
+  /// Quadro usado na pausa, que não entra no movimento. -1: o primeiro.
+  final int parado;
+  final bool vira; // espelha quando vai para a esquerda
+  final bool sempre; // continua mexendo na pausa
+  final (double, double)? balanco; // altura e período do sobe e desce
+  final (double, double, double)? luz; // brilho mínimo, máximo e período
+  const Item(this.quadros, this.fps, this.fase, this.caminho, this.parado, this.vira, this.sempre, this.balanco, this.luz);
+
+  static List<double>? _nums(Object? v, int n) {
+    if (v is! List || v.length != n || v.any((x) => x is! num || !x.isFinite)) return null;
+    return [for (final x in v) (x as num).toDouble()];
+  }
+
+  static Item? ler(Object? j) {
+    if (j is! Map || j['quadros'] is! List || j['caminho'] is! List) return null;
+    final quadros = <Rect>[], caminho = <(double, double, double)>[];
+    for (final q in (j['quadros'] as List).take(64)) {
+      final n = _nums(q, 4);
+      if (n == null || n[2] <= 0 || n[3] <= 0) return null;
+      quadros.add(Rect.fromLTWH(n[0], n[1], n[2], n[3]));
+    }
+    for (final p in (j['caminho'] as List).take(64)) {
+      final n = _nums(p, 3);
+      if (n == null || (caminho.isEmpty ? n[0] != 0 : n[0] < caminho.last.$1)) return null;
+      caminho.add((n[0], n[1], n[2]));
+    }
+    if (quadros.isEmpty || caminho.isEmpty) return null;
+    final b = _nums(j['balanco'], 2), l = _nums(j['luz'], 3), parado = j['parado'];
+    return Item(
+      quadros,
+      Estilo.numero(j['fps'], 0, 0, 30),
+      Estilo.numero(j['fase'], 0, 0, 1e5),
+      caminho,
+      parado is int && parado > 0 && parado < quadros.length ? parado : -1,
+      j['vira'] == true,
+      j['sempre'] == true,
+      b != null && b[1] > 0 ? (b[0], b[1]) : null,
+      l != null && l[2] > 0 ? (l[0].clamp(0.0, 1.0), l[1].clamp(0.0, 1.0), l[2]) : null,
+    );
+  }
+}
+
 class Estilo {
   final String id, nome;
   final Modo modo;
@@ -33,6 +108,10 @@ class Estilo {
   final List<Color> ceu;
   final String cena; // desenho que já vem no launcher: 'cidade'
   final Arquivo? imagem, fonte;
+
+  /// Versão animada da [imagem].
+  final Cenario? cenario;
+  bool get temAnimacao => cenario != null || cena.isNotEmpty;
   final double raio, lado, opacidade, larguraMaxima;
   final double titulo, espacoDoTitulo;
   final List<Color> corDoTitulo;
@@ -57,6 +136,7 @@ class Estilo {
     this.cena = '',
     this.imagem,
     this.fonte,
+    this.cenario,
     this.raio = 12,
     this.lado = 190,
     this.opacidade = 1,
@@ -81,9 +161,9 @@ class Estilo {
   }
 
   static List<Color> _cores(Object? v) => v is List ? [for (final c in v.take(12)) ?_cor(c)] : const [];
-  static double _num(Object? v, double padrao, double min, double max) => v is num && v.isFinite ? v.toDouble().clamp(min, max) : padrao;
+  static double numero(Object? v, double padrao, double min, double max) => v is num && v.isFinite ? v.toDouble().clamp(min, max) : padrao;
 
-  static Arquivo? _arquivo(Object? j, Set<String> extensoes, int maximo) {
+  static Arquivo? arquivo(Object? j, Set<String> extensoes, int maximo) {
     if (j is! Map) return null;
     final caminho = '${j['arquivo']}', sha = '${j['sha256']}', tamanho = j['tamanho'];
     final ext = caminho.split('.').last.toLowerCase();
@@ -98,7 +178,7 @@ class Estilo {
     final id = '${j['id']}';
     const base = Estilo(id: '', nome: '');
     final cores = j['cores'] is Map ? j['cores'] as Map : const {}, t = j['titulo'] is Map ? j['titulo'] as Map : const {};
-    final paradas = t['paradas'] is List ? [for (final p in t['paradas'] as List) _num(p, 0, 0, 1)] : null, corTitulo = _cores(t['cores']);
+    final paradas = t['paradas'] is List ? [for (final p in t['paradas'] as List) numero(p, 0, 0, 1)] : null, corTitulo = _cores(t['cores']);
     return Estilo(
       id: id,
       nome: j['nome'] as String,
@@ -115,14 +195,15 @@ class Estilo {
       alerta: _cor(cores['alerta']) ?? base.alerta,
       ceu: _cores(j['ceu']),
       cena: '${j['cena'] ?? ''}',
-      imagem: _arquivo(j['imagem'], const {'jpg', 'jpeg', 'png', 'webp'}, 6 << 20),
-      fonte: _arquivo(j['fonte'], const {'ttf', 'otf'}, 2 << 20),
-      raio: _num(j['raio'], base.raio, 0, 60),
-      lado: _num(j['lado'], base.lado, 90, 400),
-      opacidade: _num(j['opacidade'], base.opacidade, 0, 1),
-      larguraMaxima: _num(j['larguraMaxima'], base.larguraMaxima, 400, 2400),
-      titulo: _num(t['tamanho'], base.titulo, 16, 80),
-      espacoDoTitulo: _num(t['espaco'], base.espacoDoTitulo, -3, 12),
+      imagem: arquivo(j['imagem'], const {'jpg', 'jpeg', 'png', 'webp'}, 6 << 20),
+      fonte: arquivo(j['fonte'], const {'ttf', 'otf'}, 2 << 20),
+      cenario: Cenario.ler(j['cenario']),
+      raio: numero(j['raio'], base.raio, 0, 60),
+      lado: numero(j['lado'], base.lado, 90, 400),
+      opacidade: numero(j['opacidade'], base.opacidade, 0, 1),
+      larguraMaxima: numero(j['larguraMaxima'], base.larguraMaxima, 400, 2400),
+      titulo: numero(t['tamanho'], base.titulo, 16, 80),
+      espacoDoTitulo: numero(t['espaco'], base.espacoDoTitulo, -3, 12),
       corDoTitulo: corTitulo,
       paradasDoTitulo: paradas != null && paradas.length == corTitulo.length ? paradas : null,
       brilhoDoTitulo: _cor(t['brilho']),
@@ -148,7 +229,7 @@ class Estilo {
 
   static const anos80 = Estilo(
     id: 'anos80',
-    nome: "Design 80's",
+    nome: "Retrowave 80's",
     efeito: Efeito.neon,
     cena: 'cidade',
     fundo: Color(0xFF07051A),

@@ -44,7 +44,7 @@ void main() {
     final lista = Estilo.juntar(designs), publicados = (jsonDecode(designs) as Map)['designs'] as List;
     expect(lista.map((e) => e.id), containsAll(['padrao', 'anos80', for (final d in publicados) (d as Map)['id']]));
     for (final e in lista) {
-      for (final a in [?e.imagem, ?e.fonte]) {
+      for (final a in [?e.imagem, ?e.fonte, ?e.cenario?.folha]) {
         final b = File('loja/designs/${a.url.path.split('/loja/designs/').last}').readAsBytesSync();
         expect((b.length, '${sha256.convert(b)}'), (a.tamanho, a.sha256), reason: e.nome);
       }
@@ -53,6 +53,8 @@ void main() {
       final e = lista.singleWhere((e) => e.id == d['id']);
       expect(e.imagem != null, d['imagem'] != null, reason: 'imagem recusada');
       expect(e.fonte != null, d['fonte'] != null, reason: 'fonte recusada');
+      final c = d['cenario'] as Map?;
+      expect(e.cenario?.itens.length, (c?['itens'] as List?)?.length, reason: 'cenário recusado');
     }
   });
 
@@ -66,13 +68,13 @@ void main() {
         7,
       ]
     }));
-    expect(l.map((e) => e.nome), ['Padrão', "Design 80's", 'Ok']);
+    expect(l.map((e) => e.nome), ['Padrão', "Retrowave 80's", 'Ok']);
     expect((l.last.raio, l.last.lado, l.last.modo, l.last.imagem), (60.0, 190.0, Modo.grade, null));
   });
 
   testWidgets('em todos os designs: abas, abrir e nada fora do lugar', (t) async {
     addTearDown(t.view.reset);
-    for (final id in ['padrao', 'anos80', 'anos2010']) {
+    for (final id in ['padrao', 'anos80', 'anos2010', 'pixel']) {
       for (final tamanho in [const Size(320, 1700), const Size(360, 1700), const Size(1280, 1100)]) {
         t.view.physicalSize = tamanho;
         t.view.devicePixelRatio = 1;
@@ -121,10 +123,21 @@ void main() {
     await t.tap(find.byTooltip('Ajustes'));
     await t.pump();
     await t.pump(const Duration(seconds: 1));
-    await t.tap(find.text("Design 80's"));
+    await t.tap(find.text("Retrowave 80's"));
     await t.pump();
     await t.pump(const Duration(seconds: 1));
     expect(l.estilo.id, 'anos80');
+    expect(t.takeException(), isNull);
+
+    // As miniaturas ficam no centro, e a animação já vem ligada.
+    final nomes = [for (final e in l.estilos) t.getRect(find.text(e.nome))];
+    final esquerda = nomes.map((r) => r.left).reduce((a, b) => a < b ? a : b), direita = nomes.map((r) => r.right).reduce((a, b) => a > b ? a : b);
+    expect(((esquerda + direita) / 2 - 450).abs(), lessThan(60));
+    expect(l.animado, isTrue);
+    await t.tap(find.text('Animações'));
+    await t.pump();
+    expect(l.animado, isFalse);
+    await t.pump(const Duration(seconds: 1));
     expect(t.takeException(), isNull);
   });
 

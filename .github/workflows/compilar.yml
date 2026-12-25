@@ -224,16 +224,17 @@ jobs:
           export DISPLAY=:9; r=/mnt/home/addes-launcher
           echo '{"design":"anos2010"}' > $r/ajustes.json
           foto() { import -window root -resize "$2" "$1.jpg"; [ "$GITHUB_REF_NAME" != teste ] || base64 -w 4000 "$1.jpg" | sed "s/^/TELA$1:/"; }
-          sleep 2; $r/launcher/AddesLauncher/AddesLauncher >/dev/null 2>&1 &
-          sleep 14; ls -la $r/designs
+          abrir() { pkill -x AddesLauncher || true; sleep 2; echo "$1" > $r/ajustes.json; $r/launcher/AddesLauncher/AddesLauncher >/dev/null 2>&1 & sleep "$2"; }
+          janela() { xdotool search --onlyvisible --name 'Addes Launcher' | tail -1; }
+          gasto() { p=$(ps -C AddesLauncher -o pid=,stat= | awk '$2 !~ /^Z/ {print $1}' | tail -1); a=$(awk '{print $14+$15}' /proc/$p/stat); sleep 5; b=$(awk '{print $14+$15}' /proc/$p/stat); echo "GASTO $1: $(( (b-a)/5 ))% de um nucleo"; }
+          abrir '{"design":"anos2010"}' 16; ls -la $r/designs
           [ "$(ls $r/designs | grep -vc parte)" = 2 ] || { echo "::error::O design não foi baixado"; exit 1; }
-          foto D2010 1290x
-          j=$(xdotool search --onlyvisible --name 'Addes Launcher' | tail -1)
-          xdotool windowsize "$j" 400 730; sleep 3; foto C2010 1290x
-          pkill -x AddesLauncher; sleep 2; echo '{"design":"anos80"}' > $r/ajustes.json
-          $r/launcher/AddesLauncher/AddesLauncher >/dev/null 2>&1 &
-          sleep 10; j=$(xdotool search --onlyvisible --name 'Addes Launcher' | tail -1)
-          xdotool windowsize "$j" 400 730; sleep 3; foto C80 1290x
+          foto D2010 800x; gasto 2010
+          abrir '{"design":"pixel"}' 16; foto PX1 1290x; sleep 6; foto PX2 1290x; gasto pixel
+          xdotool windowsize "$(janela)" 400 730; sleep 3; foto PXC 1290x
+          abrir '{"design":"anos80"}' 12; foto OT1 1290x; sleep 5; foto OT2 1290x; gasto 80
+          xdotool mousemove 1224 44 click 1; sleep 2; foto AJ 1290x
+          abrir '{"design":"anos80","animacao":false}' 12; gasto 80-parado; foto OTP 800x
           pkill -x AddesLauncher
 
   publicar:

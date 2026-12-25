@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'animacao.dart';
 import 'catalogo.dart';
 import 'cidade.dart';
 import 'estilo.dart';
@@ -36,12 +37,14 @@ class Fundo extends StatelessWidget {
   const Fundo(this.loja, this.e, {super.key});
   @override
   Widget build(BuildContext context) {
-    if (e.cena == 'cidade') return const Cidade();
-    final f = loja.arquivoDe(e.imagem);
+    final animar = loja.animado && !MediaQuery.disableAnimationsOf(context);
+    if (e.cena == 'cidade') return Cidade(animada: animar);
+    final f = loja.arquivoDe(e.imagem), c = animar ? e.cenario : null, folha = loja.arquivoDe(c?.folha);
     return RepaintBoundary(
       child: Stack(fit: StackFit.expand, children: [
         if (e.ceu.length > 1) CustomPaint(painter: CeuPintor(e.ceu)) else ColoredBox(color: e.fundo),
         if (f != null) Image.file(f, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox()),
+        if (folha != null) CenarioAnimado(c!, folha, key: ValueKey(folha.path)),
       ]),
     );
   }

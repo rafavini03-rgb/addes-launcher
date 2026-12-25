@@ -170,12 +170,21 @@ class _InicioState extends State<Inicio> with WidgetsBindingObserver {
             return SafeArea(
               child: SingleChildScrollView(
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 10), child: Text('Design', style: TextStyle(fontSize: 16))),
+                  const Center(child: Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 12), child: Text('Design', style: TextStyle(fontSize: 16)))),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                    child: Wrap(spacing: 12, runSpacing: 12, children: [
-                      for (final d in loja.estilos) Amostra(loja, d, escolhido: loja.estilo.id == d.id, acao: () => loja.definirDesign(d.id)),
-                    ]),
+                    child: Center(
+                      child: Wrap(alignment: WrapAlignment.center, spacing: 12, runSpacing: 16, children: [
+                        for (final d in loja.estilos) Amostra(loja, d, escolhido: loja.estilo.id == d.id, acao: () => loja.definirDesign(d.id)),
+                      ]),
+                    ),
+                  ),
+                  SwitchListTile(
+                    title: const Text('Animações'),
+                    subtitle: Text(loja.estilo.temAnimacao ? 'O cenário ganha vida enquanto o launcher está em uso.' : 'Este design não tem animação.',
+                        style: TextStyle(color: apagado)),
+                    value: loja.animado,
+                    onChanged: loja.definirAnimacao,
                   ),
                   SwitchListTile(
                     title: const Text('Atualizar sozinho'),
@@ -419,7 +428,7 @@ class Amostra extends StatelessWidget {
       child: InkWell(
         onTap: acao,
         borderRadius: BorderRadius.circular(10),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        child: Column(children: [
           Container(
             width: 152,
             height: 92,
@@ -429,7 +438,7 @@ class Amostra extends StatelessWidget {
                 border: Border.all(color: escolhido ? cor : atual.apagado.withValues(alpha: .4), width: escolhido ? 3 : 1)),
             decoration: BoxDecoration(color: e.fundo, borderRadius: BorderRadius.circular(10)),
             child: Stack(fit: StackFit.expand, children: [
-              if (e.cena == 'cidade') const CustomPaint(painter: CidadePintor()) else if (e.ceu.length > 1) CustomPaint(painter: CeuPintor(e.ceu)),
+              if (e.cena == 'cidade') const CustomPaint(painter: CidadeParada()) else if (e.ceu.length > 1) CustomPaint(painter: CeuPintor(e.ceu)),
               miolo,
             ]),
           ),

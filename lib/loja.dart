@@ -45,6 +45,7 @@ class Loja extends ChangeNotifier {
   final Map<String, double> _progresso = {};
   final Set<String> _instalando = {};
   final List<AppInfo> _fila = [];
+  bool animado = true;
   bool carregando = true, automatico = true, comSistema = false, faltaPermissao = false;
   String? aviso; // problema geral, como falta de internet
   String? launcherPronto;
@@ -67,6 +68,7 @@ class Loja extends ChangeNotifier {
     try {
       final j = jsonDecode(await _ajustes.readAsString()) as Map<String, dynamic>;
       automatico = j['automatico'] != false;
+      animado = j['animacao'] != false;
       if (j['design'] is String) _design = j['design'] as String;
       comSistema = j['comWindows'] == true;
     } catch (_) {
@@ -109,7 +111,14 @@ class Loja extends ChangeNotifier {
   }
 
   Future<void> _salvar() =>
-      _ajustes.writeAsString(jsonEncode({'automatico': automatico, 'comWindows': comSistema, 'design': _design}));
+      _ajustes.writeAsString(jsonEncode({'automatico': automatico, 'comWindows': comSistema, 'design': _design, 'animacao': animado}));
+
+  Future<void> definirAnimacao(bool v) async {
+    animado = v;
+    notifyListeners();
+    await _salvar();
+    await _prepararEstilo();
+  }
 
   Future<void> definirDesign(String id) async {
     _design = id;
@@ -130,7 +139,8 @@ class Loja extends ChangeNotifier {
   /// Baixa só o que o design escolhido usa e ainda não está guardado.
   Future<void> _prepararEstilo({bool baixar = true}) async {
     final e = estilo;
-    for (final a in [?e.imagem, ?e.fonte]) {
+    // Animado usa a folha de quadros; parado, a imagem. Nunca baixa as duas à toa.
+    for (final a in [?(animado && e.cenario != null ? e.cenario!.folha : e.imagem), ?e.fonte]) {
       if (_arquivos.containsKey(a.nome)) continue;
       final f = File('${sistema.dados.path}${Platform.pathSeparator}designs${Platform.pathSeparator}${a.nome}');
       try {
