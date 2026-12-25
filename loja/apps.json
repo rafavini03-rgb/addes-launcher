@@ -29,6 +29,15 @@
       "categoria": "Jogos"
     },
     {
+      "nome": "Rebotalho",
+      "repositorio": "rafavini03-rgb/rebotalho",
+      "descricao": "Sobreviva a hordas de robôs no ferro-velho.",
+      "cor": "#F4B62E",
+      "icone": "icones/rebotalho.png",
+      "pacote": "com.rebotalho.jogo",
+      "categoria": "Jogos"
+    },
+    {
       "nome": "Player de Música",
       "descricao": "YouTube e Spotify Premium em um lugar só.",
       "cor": "#2A9D8F",
