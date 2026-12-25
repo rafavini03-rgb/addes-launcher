@@ -188,10 +188,10 @@ jobs:
           mkdir -p /etc/rc.d /mnt/sda1 /tmp/velha && touch /etc/rc.d/PUPSTATE && ln -s sda1 /mnt/home
           export DISPLAY=:9
           pgrep Xvfb >/dev/null || { Xvfb :9 -screen 0 1100x720x24 & sleep 2; }
-          pids() { for k in 1 2 3 4; do pgrep -x AddesLauncher | tr '\n' ' '; echo; sleep 2; done | sort -u; }
+          pids() { for k in 1 2 3 4; do ps -C AddesLauncher -o pid=,stat= | awk '$2 !~ /^Z/ {print $1}'; sleep 2; done | sort -u; }  # Z: já encerrados
           if curl -fsSL https://github.com/rafavini03-rgb/addes-launcher/releases/download/addes-launcher-1.2.0/AddesLauncher-Linux-1.2.0.tar.gz | tar -xz -C /tmp/velha; then
             /tmp/velha/AddesLauncher/AddesLauncher >/dev/null 2>&1 || true
-            sleep 6; echo "PUPPY 1.2.0, processos vistos:"; pids | sed 's/^/PUPPY /'
+            sleep 6; echo "PUPPY 1.2.0, processos vistos:"; pids | wc -l | sed 's/^/PUPPY /'
             mv /mnt/sda1/addes-launcher /mnt/sda1/guardada; sleep 2; pkill -x AddesLauncher || true; sleep 2; pkill -9 -x AddesLauncher || true
             rm -rf /mnt/sda1/addes-launcher; mv /mnt/sda1/guardada /mnt/sda1/addes-launcher
           fi
