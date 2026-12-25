@@ -201,6 +201,8 @@ jobs:
           readlink /proc/$(echo $v)/exe | tee /dev/stderr | grep -q '^/mnt/sda1/addes-launcher/launcher/' || { echo "::error::Aberto do lugar errado"; exit 1; }
           cat /mnt/home/addes-launcher/launcher.versao.json
           pkill -x AddesLauncher; sleep 2
+          # Reabre no segundo design, para conferir se a escolha fica guardada.
+          echo '{"design":"anos80"}' > /mnt/home/addes-launcher/ajustes.json
           /mnt/home/addes-launcher/launcher/AddesLauncher/AddesLauncher >/dev/null 2>&1 &
           sleep 10; v=$(pids); [ "$(echo $v | wc -w)" = 1 ] || { echo "::error::Não reabriu pelo atalho: $v"; exit 1; }
           import -window root -resize 900x tela2.jpg

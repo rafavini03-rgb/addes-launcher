@@ -12,7 +12,17 @@ import 'instalador_pc.dart';
 
 enum Situacao { emBreve, semVersao, instalar, atualizar, abrir, naFila, baixando, instalando }
 
+/// Aparências do launcher. O nome é o que aparece nos Ajustes.
+enum Design {
+  padrao('Padrão'),
+  anos80("Design 80's");
+
+  final String nome;
+  const Design(this.nome);
+}
+
 class Loja extends ChangeNotifier {
+  final design = ValueNotifier(Design.padrao);
   final Instalador sistema;
   final Rede rede;
   final Uri Function(String repo) releases;
@@ -38,15 +48,25 @@ class Loja extends ChangeNotifier {
   File get _ajustes => File('${sistema.dados.path}${Platform.pathSeparator}ajustes.json');
   File get _copia => File('${sistema.dados.path}${Platform.pathSeparator}catalogo.json');
 
-  Future<void> iniciar() async {
+  bool _lidos = false;
+
+  /// Separado de iniciar para a primeira tela já abrir no design escolhido.
+  Future<void> lerAjustes() async {
+    if (_lidos) return;
     await sistema.preparar();
+    _lidos = true;
     try {
       final j = jsonDecode(await _ajustes.readAsString()) as Map<String, dynamic>;
       automatico = j['automatico'] != false;
+      design.value = Design.values.asNameMap()[j['design']] ?? Design.padrao;
       comSistema = j['comWindows'] == true;
     } catch (_) {
       // Primeira vez: ficam os valores de fábrica.
     }
+  }
+
+  Future<void> iniciar() async {
+    await lerAjustes();
     try {
       final j = jsonDecode(await _copia.readAsString()) as Map;
       if (j['dosApps'] is Map) _dosApps = (j['dosApps'] as Map).cast<String, String>();
@@ -72,7 +92,12 @@ class Loja extends ChangeNotifier {
   }
 
   Future<void> _salvar() =>
-      _ajustes.writeAsString(jsonEncode({'automatico': automatico, 'comWindows': comSistema}));
+      _ajustes.writeAsString(jsonEncode({'automatico': automatico, 'comWindows': comSistema, 'design': design.value.name}));
+
+  Future<void> definirDesign(Design d) async {
+    design.value = d;
+    await _salvar();
+  }
 
   Future<void> definirAutomatico(bool v) async {
     automatico = v;

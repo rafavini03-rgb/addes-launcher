@@ -22,6 +22,11 @@ Future<void> main(List<String> args) async {
     }
   }
   final loja = Loja(sistema);
+  try {
+    await loja.lerAjustes();
+  } catch (_) {
+    // Abre no design padrão; iniciar() tenta de novo.
+  }
   runApp(AddesLauncher(loja));
   loja.iniciar();
 }
