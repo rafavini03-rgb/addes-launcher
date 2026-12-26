@@ -38,6 +38,15 @@
       "categoria": "Jogos"
     },
     {
+      "nome": "Vira a Mesa",
+      "repositorio": "rafavini03-rgb/vire_a_mesa",
+      "descricao": "Combine cores e números e fique sem cartas primeiro.",
+      "cor": "#7A45BD",
+      "icone": "icones/vira-a-mesa.png",
+      "pacote": "br.com.addes.viraamesa",
+      "categoria": "Jogos"
+    },
+    {
       "nome": "Player de Música",
       "descricao": "YouTube e Spotify Premium em um lugar só.",
       "cor": "#2A9D8F",
