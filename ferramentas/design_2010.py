@@ -28,7 +28,7 @@ for k in usados:
 folha=np.zeros((y+alt,LARG,4),np.uint8); folha[:QH,:QW]=np.dstack([np.clip(base+np.random.default_rng(1).uniform(-.5,.5,base.shape[:2])[...,None],0,255),np.full((QH,QW),255)])
 folha[:QH,QW:QW+4]=folha[:QH,QW-1:QW]; folha[QH:QH+4,:QW]=folha[QH-1:QH,:QW]
 for x,y,s in blocos: folha[y:y+s.shape[0],x:x+s.shape[1]]=s
-ARQ='loja/designs/2010/folha.webp'; Image.fromarray(folha).save(ARQ,quality=92,method=6,exact=True)
+ARQ='loja/designs/2010/folha.webp'; Image.fromarray(folha).save(ARQ,lossless=True,quality=100,method=6)  # com perdas, o degradê ampliado mostra bloquinhos
 
 # ---- Bolhas: sobem sempre na mesma velocidade. Somem no alto, reaparecem mais
 # embaixo e chegam de novo ao ponto de partida bem na hora de recomecar. ----

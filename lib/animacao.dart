@@ -138,6 +138,10 @@ class CenarioAnimado extends StatefulWidget {
   final Cenario cenario;
   final File folha;
   const CenarioAnimado(this.cenario, this.folha, {super.key});
+
+  @visibleForTesting
+  static CustomPainter pintor(Cenario c, ui.Image folha, double segundo) => _CenarioPintor(c, folha, ValueNotifier(segundo), 1);
+
   @override
   State<CenarioAnimado> createState() => _CenarioAnimadoState();
 }

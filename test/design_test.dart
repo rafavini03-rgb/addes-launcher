@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
+import 'package:addes_launcher/animacao.dart';
 import 'package:addes_launcher/catalogo.dart';
 import 'package:addes_launcher/estilo.dart';
 import 'package:addes_launcher/instalador.dart';
@@ -175,5 +178,48 @@ void main() {
     expect(b.estilo.id, 'anos2010');
     expect(b.arquivoDe(b.estilo.cenario!.folha), isNotNull);
     expect(b.arquivoDe(b.estilo.fonte), isNotNull);
+  });
+
+  test('Frutiger Aero sai do desenho original e se mexe', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    Future<ui.Image> abrir(String nome) async => (await (await ui.instantiateImageCodec(File('loja/designs/2010/$nome').readAsBytesSync())).getNextFrame()).image;
+    const tela = Size(960, 600);
+    Future<ui.Image> desenhar(void Function(Canvas) f) {
+      final g = ui.PictureRecorder();
+      f(Canvas(g));
+      return g.endRecording().toImage(960, 600);
+    }
+
+    Future<Uint8List> pontos(ui.Image i) async => (await i.toByteData())!.buffer.asUint8List();
+    double diferenca(Uint8List a, Uint8List b) {
+      var soma = 0;
+      for (var k = 0; k < a.length; k++) {
+        soma += (a[k] - b[k]).abs();
+      }
+      return soma / a.length;
+    }
+
+    final c = Estilo.juntar(designs).firstWhere((e) => e.id == 'anos2010').cenario!;
+    final folha = await abrir('folha.webp'), parado = await abrir('fundo.jpg');
+    final original = await pontos(await desenhar((q) => q.drawImageRect(
+        parado, Offset.zero & const Size(1920, 1200), Offset.zero & tela, Paint()..filterQuality = FilterQuality.medium)));
+    for (final s in [0, 6, 12, 18, 24, 36]) {
+      final i = await desenhar((q) => CenarioAnimado.pintor(c, folha, s.toDouble()).paint(q, tela));
+      final d = diferenca(await pontos(i), original);
+      // ignore: avoid_print
+      print('CICLO $s: $d');
+      if (s == 0) {
+        expect(d, lessThan(2.5), reason: 'o segundo zero tem de ser o desenho original');
+      } else {
+        expect(d, greaterThan(1));
+      }
+      if (Platform.isLinux && Platform.environment['GITHUB_REF_NAME'] == 'teste') {
+        final b = base64Encode((await i.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List());
+        for (var k = 0; k < b.length; k += 4000) {
+          // ignore: avoid_print
+          print('TELACICLO$s:${b.substring(k, k + 4000 > b.length ? b.length : k + 4000)}');
+        }
+      }
+    }
   });
 }
