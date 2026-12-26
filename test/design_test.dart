@@ -53,7 +53,8 @@ void main() {
       final e = lista.singleWhere((e) => e.id == d['id']);
       expect(e.imagem != null, d['imagem'] != null, reason: 'imagem recusada');
       expect(e.fonte != null, d['fonte'] != null, reason: 'fonte recusada');
-      final c = d['cenario'] as Map?;
+      final c = (d['ambiente'] ?? d['cenario']) as Map?;
+      expect(e.cenario?.ondas.length ?? 0, (c?['ondas'] as List?)?.length ?? 0, reason: 'onda recusada');
       expect(e.cenario?.itens.length, (c?['itens'] as List?)?.length, reason: 'cenário recusado');
     }
   });

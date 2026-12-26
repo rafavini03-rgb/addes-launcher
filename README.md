@@ -38,6 +38,8 @@ Os designs em `loja/designs.json` aparecem nos Ajustes sozinhos, sem versão nov
 
 - `cenario`: versão animada, em pixels. Uma folha com os quadros do fundo e os recortes de cada item (`caminho`, `balanco`, `luz`, `vira`). A do Pixel é gerada por `ferramentas/design_pixel.py`
 
+- `ambiente`: como o `cenario`, mas com movimento liso, ondas de luz (`ondas`) e itens que somem e aparecem (`opacidade`, `vaivem`, `soma`). O do Frutiger Aero é gerado por `ferramentas/design_2010.py`
+
 Ao trocar um arquivo, atualize `tamanho` e `sha256`; o teste confere. Um modo, efeito ou cena que ainda não existe precisa de versão nova.
 
 ## Servidor do My Streaming
