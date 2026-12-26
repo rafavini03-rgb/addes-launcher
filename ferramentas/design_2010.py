@@ -35,10 +35,11 @@ ARQ='loja/designs/2010/folha.webp'; Image.fromarray(folha).save(ARQ,lossless=Tru
 g=np.random.default_rng(77); itens=[]
 for i,(cx,cy,r,a,c) in enumerate(bolhas):
     T=round(float(g.uniform(26,46)+r*.35),1); s=float({9:95,16:85,26:75,44:60,70:45}[r]*g.uniform(.8,1.2)); d=float(g.uniform(-22,22)); n=rec[(r,c)][2]/2
-    X,Y=cx-n+.5,cy-n+.5; ini,fim=g.uniform(.14,.30),g.uniform(.70,.86); o=round(a/REF,3)
+    X,Y=cx-n+.5,cy-n+.5; o=round(a/REF,3)
+    m=.22+.56*((i*.618)%1); M=round(T*m,1); la,lb=g.uniform(.10,.17,2)  # cada uma some em uma hora diferente
     itens.append({'quadros':[rec[(r,c)]],'soma':True,
-      'caminho':[[0,X,Y],[T/2,round(X+d,1),round(Y-s,1)],[T/2,round(X-d,1),round(Y+s,1)],[T,X,Y]],
-      'opacidade':[[0,o],[round(T*ini,1),o],[round(T*.47,1),0],[round(T*.53,1),0],[round(T*fim,1),o],[T,o]],
+      'caminho':[[0,X,Y],[M,round(X+2*d*m,1),round(Y-2*s*m,1)],[M,round(X-2*d*(1-m),1),round(Y+2*s*(1-m),1)],[T,X,Y]],
+      'opacidade':[[0,o],[round(T*(m-la-.03),1),o],[round(T*(m-.03),1),0],[round(T*(m+.03),1),0],[round(T*(m+lb+.03),1),o],[T,o]],
       'vaivem':[round(float(g.uniform(5,14)),1),round(float(g.uniform(9,17)),1)]})
 # ---- Ondas: a crista anda para um lado e volta, como agua calma ----
 ondas=[]
