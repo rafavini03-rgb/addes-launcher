@@ -2,6 +2,8 @@
 
 Instala e atualiza meus apps no Windows, no Linux (BookwormPup64) e no Android. As [Releases](../../releases) daqui são só as do launcher; cada app fica nas Releases do próprio repositório.
 
+O launcher lê as versões do `versoes.json`, no ramo `versoes`. Um robô (`.github/workflows/versoes.yml`) o refaz a cada 15 minutos mais ou menos, com as Releases de todos os apps do `loja/apps.json`. Para não esperar, rode o `Versoes` na aba Actions.
+
 ## Incluir um app
 
 Em `loja/apps.json`:

@@ -149,7 +149,7 @@ void main() {
       r.response.close();
     });
     final sistema = Falso(tmp), rede = RedeFalsa();
-    final loja = Loja(sistema, rede: rede, releases: (_) => Uri.parse('http://127.0.0.1:${srv.port}/r'), detalhes: Uri.parse('http://127.0.0.1:${srv.port}/d'));
+    final loja = Loja(sistema, rede: rede, releases: (_) => Uri.parse('http://127.0.0.1:${srv.port}/r'), detalhes: Uri.parse('http://127.0.0.1:${srv.port}/d'), versoes: Uri.parse('http://127.0.0.1:${srv.port}/v'));
     addTearDown(loja.dispose);
     Future<void> ate(bool Function() ok) async {
       for (var i = 0; i < 200 && !ok(); i++) {
@@ -169,6 +169,55 @@ void main() {
     await loja.atualizarCatalogo();
     expect(loja.aviso, contains('500'));
     expect(loja.apps, isNotEmpty);
+  });
+
+  test('com o limite da API estourado, a versão nova chega pelo versoes.json', () async {
+    Map<String, Object?> com(String titulo, String data, {String repo = repositorio}) {
+      final r = release(titulo, ['j.zip'], repo: repo);
+      ((r['assets'] as List).single as Map)['updated_at'] = data;
+      return r;
+    }
+
+    var painel = [com('Jogo 1.0', '2026-01-01T00:00:00Z')], naApi = [com('Jogo 1.1', '2026-01-02T00:00:00Z')];
+    var bloqueada = false, consultas = 0, semPainel = false;
+    final rede = RedeFalsa()
+      ..textos = (u) {
+        if (u.path == '/v') return semPainel ? throw const Aviso('404') : jsonEncode({'repos': {repositorio: painel, 'x/outro': [com('v2.0', '2026-01-01T00:00:00Z', repo: 'x/outro')]}});
+        if (u.path != '/r') return '{"apps":[{"nome":"Outro","repositorio":"x/outro"}]}';
+        consultas++;
+        if (bloqueada) throw const Aviso('limite');
+        return u.query == 'x/outro' ? '[]' : jsonEncode(naApi);
+      };
+    Loja nova() => Loja(Falso(tmp), rede: rede, releases: (r) => Uri.parse('http://x/r?$r'), detalhes: Uri.parse('http://x/d'), designs: Uri.parse('http://x/s'), versoes: Uri.parse('http://x/v'));
+    String? versao(Loja l, String id) => l.apps.where((a) => a.id == id).firstOrNull?.windows?.versao;
+
+    final a = nova();
+    addTearDown(a.dispose);
+    await a.lerAjustes();
+    await a.atualizarCatalogo();
+    expect(versao(a, 'jogo'), '1.1', reason: 'a API viu antes do robô');
+    expect(consultas, 2);
+    bloqueada = true;
+    await a.atualizarCatalogo();
+    expect(consultas, 2, reason: 'não repete a consulta direta logo em seguida');
+    expect(versao(a, 'jogo'), '1.1', reason: 'o robô atrasado não faz voltar atrás');
+    painel = [com('Jogo 1.2', '2026-01-03T00:00:00Z')];
+    await a.atualizarCatalogo();
+    expect(versao(a, 'jogo'), '1.2');
+
+    // Outro aparelho, que já encontra a API bloqueada.
+    await File('${tmp.path}/catalogo.json').delete();
+    final b = nova();
+    addTearDown(b.dispose);
+    await b.lerAjustes();
+    await b.atualizarCatalogo();
+    expect(b.aviso, isNull);
+    expect((versao(b, 'jogo'), versao(b, 'outro')), ('1.2', '2.0'));
+
+    semPainel = true;
+    await b.atualizarCatalogo();
+    expect(b.aviso, 'limite');
+    expect(versao(b, 'jogo'), '1.2');
   });
 
   test('descarta arquivo adulterado', () async {

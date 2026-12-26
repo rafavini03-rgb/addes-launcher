@@ -1,0 +1,34 @@
+name: Versoes
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  push:
+    branches: [main]
+    paths: ['loja/apps.json', 'ferramentas/versoes.sh', '.github/workflows/versoes.yml']
+  workflow_run:
+    workflows: [Compilar]
+    types: [completed]
+permissions:
+  contents: write
+  actions: write
+concurrency: versoes
+jobs:
+  juntar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir /tmp/v; bash ferramentas/versoes.sh /tmp/v/versoes.json
+          curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/versoes/versoes.json" -o /tmp/antes.json || true
+          if cmp -s /tmp/antes.json /tmp/v/versoes.json; then echo "Nada mudou"; exit 0; fi
+          cd /tmp/v; git init -q -b versoes
+          git add versoes.json
+          git -c user.name=robo -c user.email=robo@users.noreply.github.com commit -qm "Versões dos apps"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" versoes
+      # O GitHub desliga tarefas agendadas depois de 60 dias sem commits; isto renova.
+      - if: github.event_name == 'schedule'
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/versoes.yml/enable" || true

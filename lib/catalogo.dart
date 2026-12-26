@@ -133,6 +133,38 @@ Set<String> repositoriosDosApps(String detalhes) {
   return {for (final j in d['apps'] as List) ?_repoDe(j)};
 }
 
+/// Lê o versoes.json: as Releases de cada repositório, juntadas por um robô.
+Map<String, String> lerVersoes(String texto) {
+  final j = jsonDecode(texto), repos = j is Map ? j['repos'] : null;
+  if (repos is! Map) throw const FormatException('Lista de versões inválida');
+  return {
+    for (final MapEntry(:key, :value) in repos.entries)
+      if (key is String && value is List) key: jsonEncode(value),
+  };
+}
+
+/// Fica com a lista que tem o arquivo mais novo. O robô pode levar alguns
+/// minutos para ver uma versão que a consulta direta já viu.
+String? maisNova(String? a, String? b) {
+  if (a == null || b == null) return a ?? b;
+  String data(String texto) {
+    var maior = '';
+    try {
+      for (final (_, _, arquivos) in _prontas(texto)) {
+        for (final x in arquivos) {
+          final d = x is Map ? '${x['updated_at'] ?? ''}' : '';
+          if (d.compareTo(maior) > 0) maior = d;
+        }
+      }
+    } on FormatException {
+      return '';
+    }
+    return maior;
+  }
+
+  return data(b).compareTo(data(a)) > 0 ? b : a;
+}
+
 /// Lista as Releases prontas de um texto da API: (título, versão, arquivos).
 Iterable<(String, String, List<dynamic>)> _prontas(String releases) sync* {
   final r = jsonDecode(releases);

@@ -163,7 +163,7 @@ void main() {
   test('design novo chega sem atualizar, fica guardado e abre sem internet', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     final rede = RedeFalsa()..textos = (u) => switch (u.path) { '/r' || '/repos' => '[]', '/d' => detalhes, _ => designs };
-    Loja nova() => Loja(Falso(tmp), rede: rede, releases: (_) => Uri.parse('http://x/r'), detalhes: Uri.parse('http://x/d'), designs: Uri.parse('http://x/designs'));
+    Loja nova() => Loja(Falso(tmp), rede: rede, releases: (_) => Uri.parse('http://x/r'), detalhes: Uri.parse('http://x/d'), designs: Uri.parse('http://x/designs'), versoes: Uri.parse('http://x/r'));
     final a = nova();
     addTearDown(a.dispose);
     await a.iniciar();

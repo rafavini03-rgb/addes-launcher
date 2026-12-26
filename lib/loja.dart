@@ -22,11 +22,12 @@ class Loja extends ChangeNotifier {
   final Instalador sistema;
   final Rede rede;
   final Uri Function(String repo) releases;
-  final Uri detalhes, designs;
-  Loja(this.sistema, {Rede? rede, Uri Function(String repo)? releases, Uri? detalhes, Uri? designs})
+  final Uri detalhes, designs, versoes;
+  Loja(this.sistema, {Rede? rede, Uri Function(String repo)? releases, Uri? detalhes, Uri? designs, Uri? versoes})
       : rede = rede ?? Rede(),
         releases = releases ?? ((r) => Uri.https('api.github.com', '/repos/$r/releases', {'per_page': '100'})),
         detalhes = detalhes ?? Uri.https('raw.githubusercontent.com', '/$repositorio/main/loja/apps.json'),
+        versoes = versoes ?? Uri.https('raw.githubusercontent.com', '/$repositorio/versoes/versoes.json'),
         designs = designs ?? Uri.https('raw.githubusercontent.com', '/$repositorio/main/loja/designs.json');
 
   List<AppInfo> apps = [];
@@ -63,6 +64,7 @@ class Loja extends ChangeNotifier {
   bool _trabalhando = false, _conferindo = false;
   Timer? _relogio;
   Map<String, String> _dosApps = {}; // Releases dos repositórios de cada app
+  String? _releases; // e as do repositório do launcher
 
   File get _ajustes => File('${sistema.dados.path}${Platform.pathSeparator}ajustes.json');
   File get _copia => File('${sistema.dados.path}${Platform.pathSeparator}catalogo.json');
@@ -99,12 +101,14 @@ class Loja extends ChangeNotifier {
     try {
       final j = jsonDecode(await _copia.readAsString()) as Map;
       if (j['dosApps'] is Map) _dosApps = (j['dosApps'] as Map).cast<String, String>();
+      if (j['direto'] is int) _direto = DateTime.fromMillisecondsSinceEpoch(j['direto'] as int);
+      _releases = j['releases'] as String;
       _detalhes = j['detalhes'] as String;
-      apps = montarCatalogo(j['releases'] as String, _detalhes, dosApps: _dosApps);
+      apps = montarCatalogo(_releases!, _detalhes, dosApps: _dosApps);
       await conferirInstaladas();
     } catch (_) {}
     await atualizarCatalogo();
-    _relogio = Timer.periodic(const Duration(minutes: 30), (_) => atualizarCatalogo());
+    _relogio = Timer.periodic(const Duration(minutes: 30), (_) => atualizarCatalogo(conferir: false));
   }
 
   bool _fim = false;
@@ -199,32 +203,55 @@ class Loja extends ChangeNotifier {
     if (s is InstaladorPc) await s.iniciarComSistema(v);
   }
 
-  Future<void> atualizarCatalogo() async {
+  DateTime? _direto; // última consulta direta à API
+  static const _folga = Duration(minutes: 20);
+
+  /// [conferir]: a pessoa abriu o launcher ou pediu; vale perguntar direto à API.
+  Future<void> atualizarCatalogo({bool conferir = true}) async {
     if (_conferindo) return;
     _conferindo = true;
     carregando = true;
     notifyListeners();
     try {
-      final (r, d) = await (rede.texto(releases(repositorio)), rede.texto(detalhes)).wait;
-      final repos = repositoriosDosApps(d);
-      // Se o repositório de um app falhar, vale o que já se sabia dele.
+      final (d, painel) = await (
+        rede.texto(detalhes),
+        rede.texto(versoes).then(lerVersoes).catchError((Object _) => <String, String>{}),
+      ).wait;
+      final repos = {repositorio, ...repositoriosDosApps(d)};
+      // A API do GitHub só aceita 60 consultas por hora por internet. Ela serve
+      // para ver na hora o que o robô ainda não viu, e só de vez em quando.
+      final agora = DateTime.now(), direto = conferir && (_direto == null || agora.difference(_direto!).abs() >= _folga);
+      if (direto) _direto = agora;
+      Object? erro;
       final textos = await Future.wait([
-        for (final x in repos) rede.texto(releases(x)).then<String?>((t) => t, onError: (Object _) => _dosApps[x]),
+        for (final x in repos)
+          if (direto || painel[x] == null)
+            rede.texto(releases(x)).then<String?>((t) => t, onError: (Object e) {
+              if (x == repositorio) erro = e;
+              return maisNova(painel[x], x == repositorio ? (painel[x] == null ? null : _releases) : _dosApps[x]);
+            })
+          else
+            Future.value(maisNova(painel[x], x == repositorio ? _releases : _dosApps[x])),
       ]);
       final novos = <String, String>{};
       for (final (i, x) in repos.indexed) {
         final t = textos[i];
         if (t != null) novos[x] = t;
       }
+      final r = novos.remove(repositorio);
+      if (r == null) throw erro ?? const FormatException();
       apps = montarCatalogo(r, d, dosApps: novos);
       _detalhes = d;
+      _releases = r;
       _dosApps = novos;
       aviso = null;
-      await _copia.writeAsString(jsonEncode({'releases': r, 'detalhes': d, 'dosApps': novos}));
+      await _copia.writeAsString(jsonEncode({'releases': r, 'detalhes': d, 'dosApps': novos, 'direto': _direto?.millisecondsSinceEpoch}));
       await conferirInstaladas();
     } on ParallelWaitError<Object?, (AsyncError?, AsyncError?)> catch (e) {
-      final erro = (e.errors.$1 ?? e.errors.$2)?.error;
+      final erro = e.errors.$1?.error;
       aviso = erro is Aviso ? erro.texto : 'Sem internet. Os apps instalados continuam abrindo.';
+    } on Aviso catch (e) {
+      aviso = e.texto;
     } on FormatException {
       aviso = 'A lista de apps está com defeito. Confira o loja/apps.json.';
     } catch (_) {
