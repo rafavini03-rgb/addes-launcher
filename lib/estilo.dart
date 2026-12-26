@@ -31,22 +31,56 @@ class Cenario {
   final int largura, altura, quadros, colunas;
   final double fps;
   final List<Item> itens;
-  const Cenario(this.folha, this.largura, this.altura, this.quadros, this.colunas, this.fps, this.itens);
+
+  /// "ambiente" no json: movimento contínuo e imagem lisa, no lugar de pixels
+  /// inteiros. Tem outro nome para as versões antigas do launcher o ignorarem.
+  final bool suave;
+  final Size quadro; // tamanho do fundo na folha; pode ser menor que o cenário
+  final List<Onda> ondas;
+  const Cenario(this.folha, this.largura, this.altura, this.quadros, this.colunas, this.fps, this.itens,
+      {this.suave = false, required this.quadro, this.ondas = const []});
 
   static int? _inteiro(Object? v, int min, int max) => v is int && v >= min && v <= max ? v : null;
 
-  static Cenario? ler(Object? j) {
+  static Cenario? ler(Object? j, {bool suave = false}) {
     if (j is! Map) return null;
     final folha = Estilo.arquivo(j['folha'], const {'png', 'webp'}, 6 << 20);
     final l = _inteiro(j['largura'], 16, 2048), a = _inteiro(j['altura'], 16, 2048);
     final q = _inteiro(j['quadros'], 1, 256), c = _inteiro(j['colunas'], 1, 64);
     if (folha == null || l == null || a == null || q == null || c == null) return null;
     return Cenario(folha, l, a, q, c, Estilo.numero(j['fps'], 6, .1, 30),
-        [if (j['itens'] is List) for (final i in (j['itens'] as List).take(200)) ?Item.ler(i)]);
+        [if (j['itens'] is List) for (final i in (j['itens'] as List).take(200)) ?Item.ler(i)],
+        suave: suave,
+        quadro: switch (suave ? Item._nums(j['quadro'], 2) : null) {
+          [final x, final y] when x > 0 && y > 0 => Size(x, y),
+          _ => Size(l.toDouble(), a.toDouble()),
+        },
+        ondas: [if (j['ondas'] is List) for (final o in (j['ondas'] as List).take(40)) ?Onda.ler(o)]);
   }
 }
 
-/// Algo que se mexe: bicho, nuvem, sol.
+/// Faixa de luz com crista ondulada e cauda macia. As medidas são frações do
+/// cenário. No segundo zero ela está na posição original, e sempre volta a ela.
+class Onda {
+  final double base, altura, voltas, fase, cauda, fio, corpo, linha, pontas;
+  final (double, double, double) segunda; // altura, voltas e fase de outra onda somada
+  final (double, double) mexe, sobe, respira; // quanto e em quantos segundos
+  final Color cor;
+  const Onda(this.base, this.altura, this.voltas, this.fase, this.cauda, this.fio, this.corpo, this.linha, this.pontas, this.segunda, this.mexe, this.sobe,
+      this.respira, this.cor);
+
+  static Onda? ler(Object? j) {
+    if (j is! Map) return null;
+    double n(String k, double padrao, double min, double max) => Estilo.numero(j[k], padrao, min, max);
+    (double, double) par(String k) => switch (Item._nums(j[k], 2)) { [final a, final b] when b > 0 => (a, b), _ => (0, 1) };
+    return Onda(n('base', .5, -1, 2), n('altura', .1, 0, 1), n('voltas', 1, 0, 20), n('fase', 0, -100, 100), n('cauda', 0, 0, 1), n('fio', .002, 0, .1),
+        n('corpo', 0, 0, 1), n('linha', 0, 0, 1), n('pontas', 1, 0, 1),
+        switch (Item._nums(j['segunda'], 3)) { [final a, final b, final c] => (a, b, c), _ => (0, 0, 0) },
+        par('mexe'), par('sobe'), par('respira'), Estilo._cor(j['cor']) ?? const Color(0xFFFFFFFF));
+  }
+}
+
+/// Algo que se mexe: bicho, nuvem, sol, bolha.
 class Item {
   /// Recortes da folha, um por quadro.
   final List<Rect> quadros;
@@ -62,7 +96,11 @@ class Item {
   final bool sempre; // continua mexendo na pausa
   final (double, double)? balanco; // altura e período do sobe e desce
   final (double, double, double)? luz; // brilho mínimo, máximo e período
-  const Item(this.quadros, this.fps, this.fase, this.caminho, this.parado, this.vira, this.sempre, this.balanco, this.luz);
+  final (double, double)? vaivem; // largura e período do balanço para os lados
+  final List<(double, double)> opacidade; // pontos (segundo, 0 a 1), em ciclo
+  final bool soma; // clareia o que está atrás, como luz
+  const Item(this.quadros, this.fps, this.fase, this.caminho, this.parado, this.vira, this.sempre, this.balanco, this.luz,
+      {this.vaivem, this.opacidade = const [], this.soma = false});
 
   static List<double>? _nums(Object? v, int n) {
     if (v is! List || v.length != n || v.any((x) => x is! num || !x.isFinite)) return null;
@@ -83,6 +121,15 @@ class Item {
       caminho.add((n[0], n[1], n[2]));
     }
     if (quadros.isEmpty || caminho.isEmpty) return null;
+    final opacidade = <(double, double)>[];
+    if (j['opacidade'] is List) {
+      for (final p in (j['opacidade'] as List).take(64)) {
+        final n = _nums(p, 2);
+        if (n == null || (opacidade.isEmpty ? n[0] != 0 : n[0] < opacidade.last.$1)) return null;
+        opacidade.add((n[0], n[1].clamp(0.0, 1.0)));
+      }
+    }
+    final v = _nums(j['vaivem'], 2);
     final b = _nums(j['balanco'], 2), l = _nums(j['luz'], 3), parado = j['parado'];
     return Item(
       quadros,
@@ -94,6 +141,9 @@ class Item {
       j['sempre'] == true,
       b != null && b[1] > 0 ? (b[0], b[1]) : null,
       l != null && l[2] > 0 ? (l[0].clamp(0.0, 1.0), l[1].clamp(0.0, 1.0), l[2]) : null,
+      vaivem: v != null && v[1] > 0 ? (v[0], v[1]) : null,
+      opacidade: opacidade,
+      soma: j['soma'] == true,
     );
   }
 }
@@ -197,7 +247,7 @@ class Estilo {
       cena: '${j['cena'] ?? ''}',
       imagem: arquivo(j['imagem'], const {'jpg', 'jpeg', 'png', 'webp'}, 6 << 20),
       fonte: arquivo(j['fonte'], const {'ttf', 'otf'}, 2 << 20),
-      cenario: Cenario.ler(j['cenario']),
+      cenario: Cenario.ler(j['ambiente'], suave: true) ?? Cenario.ler(j['cenario']),
       raio: numero(j['raio'], base.raio, 0, 60),
       lado: numero(j['lado'], base.lado, 90, 400),
       opacidade: numero(j['opacidade'], base.opacidade, 0, 1),

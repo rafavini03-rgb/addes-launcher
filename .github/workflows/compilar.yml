@@ -227,9 +227,9 @@ jobs:
           abrir() { pkill -x AddesLauncher || true; sleep 2; echo "$1" > $r/ajustes.json; $r/launcher/AddesLauncher/AddesLauncher >/dev/null 2>&1 & sleep "$2"; }
           janela() { xdotool search --onlyvisible --name 'Addes Launcher' | tail -1; }
           gasto() { p=$(ps -C AddesLauncher -o pid=,stat= | awk '$2 !~ /^Z/ {print $1}' | tail -1); a=$(awk '{print $14+$15}' /proc/$p/stat); sleep 5; b=$(awk '{print $14+$15}' /proc/$p/stat); echo "GASTO $1: $(( (b-a)/5 ))% de um nucleo"; }
-          abrir '{"design":"anos2010"}' 16; ls -la $r/designs
+          abrir '{"design":"anos2010"}' 6; ls -la $r/designs
           [ "$(ls $r/designs | grep -vc parte)" = 2 ] || { echo "::error::O design não foi baixado"; exit 1; }
-          foto D2010 800x; gasto 2010
+          foto D2010 1290x; sleep 1; foto D2011 1290x; sleep 6; gasto 2010
           abrir '{"design":"pixel"}' 16; foto PX1 1290x; sleep 6; foto PX2 1290x; gasto pixel
           xdotool windowsize "$(janela)" 400 730; sleep 3; foto PXC 1290x
           abrir '{"design":"anos80"}' 5; foto OT1 1290x; sleep 3; foto OT2 1290x; sleep 8; gasto 80

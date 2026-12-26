@@ -1,4 +1,4 @@
-const versaoDoLauncher = '1.5.1';
+const versaoDoLauncher = '1.6.0';
 
 /// O próprio launcher também é uma Release: "Addes Launcher 1.0.0".
 const idDoLauncher = 'addes-launcher';
