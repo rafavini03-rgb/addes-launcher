@@ -244,7 +244,8 @@ class _CenarioPintor extends CustomPainter {
     const colunas = 96;
     final linhas = camadas.length, pontos = Float32List((colunas + 1) * linhas * 2), cores = Int32List((colunas + 1) * linhas);
     final fase = o.fase + _seno(s, o.mexe), base = o.base + _seno(s, o.sobe), altura = o.altura * (1 + _seno(s, o.respira));
-    final (a2, v2, f2) = o.segunda, rgb = o.cor.toARGB32() & 0xFFFFFF, larg = l - sobra * 2;
+    final (a2, v2, f2) = o.segunda;
+    final rgb = o.cor.toARGB32() & 0xFFFFFF, larg = l - sobra * 2;
     var n = 0;
     for (var k = 0; k <= colunas; k++) {
       final x = sobra + larg * k / colunas, u = x / l;
@@ -279,7 +280,8 @@ class _CenarioPintor extends CustomPainter {
   static double _ciclo(List<(double, double)> pontos, double s) {
     final fim = pontos.last.$1, t = fim > 0 ? s % fim : 0.0;
     for (var k = 1; k < pontos.length; k++) {
-      final (t0, v0) = pontos[k - 1], (t1, v1) = pontos[k];
+      final (t0, v0) = pontos[k - 1];
+      final (t1, v1) = pontos[k];
       if (t <= t1) {
         // Entra e sai macio, sem quina.
         final p = t1 > t0 ? (t - t0) / (t1 - t0) : 1.0;
