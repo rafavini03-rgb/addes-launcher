@@ -173,6 +173,7 @@ void main() {
     final b = Loja(Falso(tmp), rede: RedeFalsa()..textos = (_) => throw const SocketException('sem internet'));
     await b.lerAjustes();
     expect(b.estilo.id, 'anos2010');
-    expect(b.arquivoDe(b.estilo.imagem), isNotNull);
+    expect(b.arquivoDe(b.estilo.cenario!.folha), isNotNull);
+    expect(b.arquivoDe(b.estilo.fonte), isNotNull);
   });
 }
