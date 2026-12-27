@@ -47,6 +47,15 @@
       "categoria": "Jogos"
     },
     {
+      "nome": "Troco Miúdo",
+      "repositorio": "rafavini03-rgb/troco_miudo",
+      "descricao": "Comece com uma moeda e faça sua feira crescer.",
+      "cor": "#D8433B",
+      "icone": "icones/troco-miudo.png",
+      "pacote": "br.com.addes.trocomiudo",
+      "categoria": "Jogos"
+    },
+    {
       "nome": "Player de Música",
       "descricao": "YouTube e Spotify Premium em um lugar só.",
       "cor": "#2A9D8F",
