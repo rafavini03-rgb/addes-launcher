@@ -65,6 +65,15 @@
       "categoria": "Jogos"
     },
     {
+      "nome": "Rolimã Downhill",
+      "repositorio": "rafavini03-rgb/rolima_downhill",
+      "descricao": "Desça a ladeira de carrinho de rolimã, sem motor.",
+      "cor": "#F28C28",
+      "icone": "icones/rolima-downhill.png",
+      "pacote": "br.com.addes.rolimadownhill",
+      "categoria": "Jogos"
+    },
+    {
       "nome": "Player de Música",
       "descricao": "YouTube e Spotify Premium em um lugar só.",
       "cor": "#2A9D8F",
