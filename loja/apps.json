@@ -56,6 +56,15 @@
       "categoria": "Jogos"
     },
     {
+      "nome": "Viela: Beco 32",
+      "repositorio": "rafavini03-rgb/Viela_Beco_32",
+      "descricao": "Tiroteio em um beco à noite, com visual de PS1.",
+      "cor": "#E0683C",
+      "icone": "icones/viela-beco-32.png",
+      "pacote": "br.com.addes.vielabeco32",
+      "categoria": "Jogos"
+    },
+    {
       "nome": "Player de Música",
       "descricao": "YouTube e Spotify Premium em um lugar só.",
       "cor": "#2A9D8F",
